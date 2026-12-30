@@ -133,6 +133,9 @@ so nothing is spent judging work that is not yours. Labels and words compare wit
 separate entries with commas. A skipped rule lets the next matching rule take the item. Skipped
 webhook deliveries show the reason on the automation, such as `SKIP_CHECK: word "video editor"`.
 
+A delivery can be replayed for seven days. After that the plane drops the content it received and
+keeps only the entry with its result.
+
 ### Chat
 
 Chat platforms receive approval cards and reminders. The card's buttons open a link to
