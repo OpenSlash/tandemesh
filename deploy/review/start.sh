@@ -15,7 +15,7 @@ export PLANE_URL="$plane_url"
 rm -f /tmp/agentd.json # its machine was just deleted
 # -idle 0: a run waiting for the reviewer's approval must not be handed back.
 /app/tandemesh-agentd -plane "$plane_url" -name "Build Mac" -labels os=macos \
-  -agents claude,codex -runner mock -terminal=false -idle 0 -state /tmp/agentd.json &
+  -agents demo -runner mock -terminal=false -idle 0 -state /tmp/agentd.json &
 agentd=$!
 
 /app/seed.sh || echo "seed: failed; the plane keeps running" >&2

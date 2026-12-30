@@ -287,7 +287,7 @@ const zhHant: Messages = {
   'live.deny': '拒絕',
   'live.placeholder': '傳送訊息…',
   'live.takeover': '中斷並接管',
-  'live.sessionLocked': '該 Codex 工作階段正在終端中執行，請先在那裡結束或關閉。',
+  'live.sessionLocked': '該工作階段正在終端中執行，請先在那裡結束或關閉。',
   'live.terminalControls': '終端正在控制此工作階段。',
   'live.terminalTyping': '終端正在輸入…',
   'live.terminalReadOnly': '唯讀：該工作階段正在終端中執行。',
