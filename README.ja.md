@@ -54,7 +54,7 @@ macOS、Linux、Windows のどのコンピューターも、コマンドひと�
 | | |
 |---|---|
 | **コンピューター** | macOS、Linux、Windows。1 台でも複数台でも |
-| **エージェント** | Claude Code、Codex、Gemini CLI など [19 種類を内蔵](docs/machines.md)。そのほか ACP に対応するものも使えます |
+| **エージェント** | Claude Code、Codex、Gemini CLI など [25 種類を内蔵](docs/machines.md)。そのほか ACP に対応するものも使えます |
 | **作業のきっかけ** | issue、ラベル、コメント、または手動 |
 | **進み具合の確認** | デスクトップ、Web、スマートフォン |
 | **結果** | issue へのコメントと、グループによるドラフト PR |
@@ -96,7 +96,7 @@ GitHub、Jira、Linear、GitLab などの課題が並びます。どのエージ
 ## Tandemesh を選ぶ理由
 
 - **ローカルファースト。** エージェントはノート PC、ワークステーション、ビルドマシン上で、あなたのツールチェーンとリポジトリを使って動きます。ホスト型のサンドボックスは不要です。
-- **好きなエージェントを使える。** [ACP](https://agentclientprotocol.com) 対応のエージェントならどれでも使えます。Claude Code、Codex、Gemini CLI、Cursor Agent、Qwen Code、OpenCode、GitHub Copilot CLI、DeepSeek など 19 種類は組み込み済みです。
+- **好きなエージェントを使える。** [ACP](https://agentclientprotocol.com) 対応のエージェントならどれでも使えます。Claude Code、Codex、Gemini CLI、Cursor Agent、Qwen Code、OpenCode、GitHub Copilot CLI、DeepSeek など 25 種類は組み込み済みです。
 - **人が主導権を持つ。** 危険なツール呼び出しは承認を待ち、すべての実行が記録されます。Tandemesh はドラフト PR を開くだけで、マージはしません。
 - **今のワークフローになじむ。** issue、コメント、webhook から実行を始められます。エージェントのグループで計画・作業・レビューを分担でき、進捗はデスクトップ、Web、スマートフォンから追えます。
 - **エージェントと直接やり取りできる。** PC からもスマートフォンからも、どのマシンの会話やターミナルでも開けます。

@@ -54,7 +54,7 @@ Tandemesh 是一個**開源、自架的編碼 Agent 編排工具**。它把 GitH
 | | |
 |---|---|
 | **你的電腦** | macOS、Linux 和 Windows，一台或多台 |
-| **Agent** | [內建 19 種](docs/machines.md)，如 Claude Code、Codex、Gemini CLI，也可接入其他支援 ACP 的 Agent |
+| **Agent** | [內建 25 種](docs/machines.md)，如 Claude Code、Codex、Gemini CLI，也可接入其他支援 ACP 的 Agent |
 | **從哪裡開始** | issue、標籤、留言，或手動啟動 |
 | **在哪裡跟進** | 桌面、Web 或手機 |
 | **結果** | 寫回 issue 的留言，以及 Agent 群組提交的草稿 PR |
@@ -96,7 +96,7 @@ Agent 要執行敏感操作時會停下來詢問，你在哪裡都可以答覆�
 ## 為什麼選擇 Tandemesh
 
 - **本機優先。** Agent 在你的筆電、工作站或建置機上執行，使用你的工具鏈和儲存庫，不需要託管沙箱。
-- **自備 Agent。** 任何相容 [ACP](https://agentclientprotocol.com) 的 Agent 都可以接入，其中 19 種已內建，包括 Claude Code、Codex、Gemini CLI、Cursor Agent、Qwen Code、OpenCode、GitHub Copilot CLI 和 DeepSeek。
+- **自備 Agent。** 任何相容 [ACP](https://agentclientprotocol.com) 的 Agent 都可以接入，其中 25 種已內建，包括 Claude Code、Codex、Gemini CLI、Cursor Agent、Qwen Code、OpenCode、GitHub Copilot CLI 和 DeepSeek。
 - **人始終掌控。** 有風險的工具呼叫會等待核准，每次執行都有記錄，Tandemesh 只開草稿 PR，從不合併。
 - **融入現有流程。** 從 issue、留言和 webhook 觸發執行；讓一組 Agent 一起規劃、執行和評審；在桌面版、網頁或手機上追蹤進度。
 - **也可以直接和 Agent 對話。** 在電腦或手機上，開啟任何一台機器上的對話或終端。

@@ -59,7 +59,7 @@ Claude Code, Codex 같은 에이전트가 그 컴퓨터의 도구와 로그인 �
 | | |
 |---|---|
 | **내 컴퓨터** | macOS, Linux, Windows. 한 대든 여러 대든 |
-| **에이전트** | Claude Code, Codex, Gemini CLI 등 [19종 기본 제공](docs/machines.md), ACP를 지원하는 다른 에이전트도 가능 |
+| **에이전트** | Claude Code, Codex, Gemini CLI 등 [25종 기본 제공](docs/machines.md), ACP를 지원하는 다른 에이전트도 가능 |
 | **작업의 시작** | 이슈, 라벨, 댓글 또는 직접 시작 |
 | **진행 확인** | 데스크톱, 웹, 휴대폰 |
 | **결과** | 이슈에 남는 댓글, 그리고 그룹이 여는 초안 PR |
@@ -102,7 +102,7 @@ GitHub, Jira, Linear, GitLab 등의 이슈를 나란히 보여 줘요. 어느 �
 
 - **로컬 우선.** 에이전트가 내 노트북, 워크스테이션, 빌드 머신에서 내 도구와 저장소로 실행돼요. 호스팅 샌드박스가 필요 없어요.
 - **원하는 에이전트를 그대로.** [ACP](https://agentclientprotocol.com)를 지원하는 에이전트라면 무엇이든 쓸 수 있어요. Claude Code, Codex,
-  Gemini CLI, Cursor Agent, Qwen Code, OpenCode, GitHub Copilot CLI, DeepSeek 등 19종은 기본으로 들어 있어요.
+  Gemini CLI, Cursor Agent, Qwen Code, OpenCode, GitHub Copilot CLI, DeepSeek 등 25종은 기본으로 들어 있어요.
 - **결정은 사람이.** 위험한 도구 호출은 승인을 기다리고, 모든 실행이 기록돼요. Tandemesh는 초안 PR만 열고 병합은 하지 않아요.
 - **지금의 워크플로에 맞춰서.** 이슈, 댓글, webhook으로 실행을 시작하고, 에이전트 그룹이 함께 계획하고 작업하고 리뷰하게 할 수 있어요. 진행 상황은 데스크톱, 웹, 휴대폰에서 확인해요.
 - **에이전트와 직접 대화할 수도 있어요.** 컴퓨터에서든 휴대폰에서든 어느 머신의 대화나 터미널이든 열 수 있어요.
