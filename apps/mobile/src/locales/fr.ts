@@ -423,6 +423,7 @@ const fr: Messages = {
   'run.waitingEvents': 'En attente d\'événements…',
   'run.result': 'Résultat',
   'run.timelineTruncated': 'Les entrées plus anciennes ne sont pas affichées ; seules les plus récentes le sont.',
+  'run.detailsCleared': 'Les détails de cette exécution ont été supprimés le {date} selon le réglage de conservation. La réponse finale est conservée.',
   'run.steps': '{count} étapes',
   'run.steps#one': '{count} étape',
   'run.stepsFailed': '{count} en échec',

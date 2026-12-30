@@ -10,8 +10,8 @@ are. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
   does run is shell commands that you write yourself: automation prechecks
   (see [Commands on the plane](#commands-on-the-plane)).
   Its SQLite database also keeps transcripts, command output, terminal output and up to 1 MB of
-  the diff of each run. These hold pieces of your code and are **not encrypted**, and run history
-  is not cleaned up automatically. The content of received webhooks is dropped after seven days. Keep the plane on a computer you trust with your code, with
+  the diff of each run. These hold pieces of your code and are **not encrypted**, and they stay
+  until you [choose how long to keep them](plane.md#how-much-the-plane-keeps). The content of received webhooks is dropped after seven days. Keep the plane on a computer you trust with your code, with
   disk encryption on.
 - **agentd** runs on each machine. It holds your code, the worktrees and the agent processes.
   Agents run there as the user agentd runs as.

@@ -403,6 +403,8 @@ export interface RunTimeline {
 }
 
 export interface Run {
+  /** When the plane's retention setting deleted what the agent did on the way. */
+  detailsClearedAt?: string
   id: string
   waitingFor?: RunWait
   workspaceId?: string
@@ -830,7 +832,7 @@ export class TandemeshClient {
   }
 
   runDiff(id: string) {
-    return this.request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${id}/diff`)
+    return this.request<{ runId: string; diff: string; truncated: boolean; detailsClearedAt?: string }>(`/api/v1/runs/${id}/diff`)
   }
 
   /** Changes the model from the next message on. */

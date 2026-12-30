@@ -423,6 +423,7 @@ const de: Messages = {
   'run.waitingEvents': 'Warte auf Ereignisse…',
   'run.result': 'Ergebnis',
   'run.timelineTruncated': 'Ältere Einträge werden nicht angezeigt, nur die neuesten.',
+  'run.detailsCleared': 'Die Details dieser Ausführung wurden am {date} durch die Aufbewahrungseinstellung gelöscht. Die letzte Antwort bleibt erhalten.',
   'run.steps': '{count} Schritte',
   'run.steps#one': '{count} Schritt',
   'run.stepsFailed': '{count} fehlgeschlagen',

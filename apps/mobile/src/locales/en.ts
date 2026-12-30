@@ -421,6 +421,7 @@ const en = {
   'run.waitingEvents': 'Waiting for events…',
   'run.result': 'Result',
   'run.timelineTruncated': 'Earlier entries are left out; only the newest are shown.',
+  'run.detailsCleared': 'The details of this run were deleted on {date} by the retention setting. The final reply is kept.',
   'run.steps': '{count} steps',
   'run.steps#one': '{count} step',
   'run.stepsFailed': '{count} failed',

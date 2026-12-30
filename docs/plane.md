@@ -133,6 +133,28 @@ TANDEMESH_PUBLIC_URL=https://tandemesh.example.com
 Desktops connect to it with the admin password. See [`.env.example`](../.env.example) for every
 setting and [Security](security.md) before exposing anything.
 
+## How much the plane keeps
+
+The plane records what each run's agent did, and that adds up. Two things are tidied on their own:
+the content of received webhooks is dropped after seven days, and output that was streamed in small
+pieces is joined a day after a run ends, without losing text.
+
+To delete more, open **Settings → Plane → Storage** and choose 30, 90 or 180 days under **Delete
+details of old runs**. It is off at first. Before you confirm, you see how many runs it affects now.
+
+- **Deleted:** the agent's messages along the way, thoughts, plans, tool calls, their output and the
+  diff. This cannot be undone. Changes that were pushed are still on your Git host.
+- **Kept:** the run with its prompt, status, milestones and token usage, the final reply, what people
+  wrote, questions, approvals with the commands they were for, and the audit log.
+- **Skipped:** runs that wait for you, the latest run of a task that is still open, and runs whose
+  session was used within the chosen time.
+- **Not touched:** Direct chats, terminals, tasks, and anything on your platforms.
+
+A SQLite database reuses the space that becomes free, but its file stays as large as it was.
+**Compact database** gives the space back to the disk. The plane does not respond until that is
+done, and the disk needs room for a second copy of the database. PostgreSQL does this on its own,
+so the button is not shown there.
+
 ## System alerts
 
 While its window is not in front, the desktop app tells you through the system's own notifications

@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Loader2 } from 'lu
 import { api, type ChangesSource, type FileNode } from '../lib/api'
 import { ApiError, errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
-import { cn } from '../lib/utils'
+import { cn, formatSize } from '../lib/utils'
 import { ChangeStatus } from './direct-changes'
 import { HighlightedCode } from './highlighted-code'
 import { Markdown } from './markdown'
@@ -257,10 +257,4 @@ function folderPath(from: string, src: string): string | null | undefined {
     } else parts.push(part)
   }
   return parts.length ? parts.join('/') : null
-}
-
-function formatSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }

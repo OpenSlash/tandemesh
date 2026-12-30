@@ -422,6 +422,7 @@ const ja: Messages = {
   'run.waitingEvents': 'イベントを待機中…',
   'run.result': '結果',
   'run.timelineTruncated': '古い記録は表示されていません。新しいものだけを表示しています。',
+  'run.detailsCleared': 'この実行の詳細は、保持設定により {date} に削除されました。最後の返信は残っています。',
   'run.steps': '{count} ステップ',
   'run.stepsFailed': '{count} 件失敗',
   'run.evLeased': '{machine} に割り当て',

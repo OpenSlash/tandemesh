@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS runs (
     outcome           TEXT NOT NULL DEFAULT '',
     outcome_reason    TEXT NOT NULL DEFAULT '',
     fragments_merged_at_ms INTEGER NOT NULL DEFAULT 0,
+    details_cleared_at_ms INTEGER NOT NULL DEFAULT 0,
     created_at_ms     INTEGER NOT NULL,
     started_at_ms     INTEGER,
     ended_at_ms       INTEGER,
@@ -1166,6 +1167,12 @@ CREATE TABLE IF NOT EXISTS guests (
 );
 CREATE INDEX IF NOT EXISTS guests_workspace_idx ON guests(workspace_id, created_at_ms);
 
+
+-- Choices about the plane itself, made in its settings.
+CREATE TABLE IF NOT EXISTS plane_settings (
+    name  TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 
 -- One-off data changes that have run, so one that must not repeat does not.
 CREATE TABLE IF NOT EXISTS schema_marks (

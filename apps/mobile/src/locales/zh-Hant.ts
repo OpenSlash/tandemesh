@@ -422,6 +422,7 @@ const zhHant: Messages = {
   'run.waitingEvents': '等待事件…',
   'run.result': '結果',
   'run.timelineTruncated': '較早的記錄未顯示，只顯示最新的部分。',
+  'run.detailsCleared': '本次執行的詳情已於 {date} 依保留設定刪除，最終回覆仍保留。',
   'run.steps': '{count} 步操作',
   'run.stepsFailed': '{count} 步失敗',
   'run.evLeased': '交給機器 {machine} 執行',

@@ -80,7 +80,20 @@ export interface AttentionItem extends Attention {
   kind?: 'permission' | 'question' | 'auth'
 }
 
+/** The plane's database, and how long run details stay in it. */
+export interface StorageStatus {
+  sizeBytes: number
+  /** Reused for new data; only compacting gives it back to the disk. */
+  freeBytes: number
+  compactable: boolean
+  runRetentionDays: number
+  /** What can be chosen, with how many runs it would clear now. */
+  choices: { days: number; runs: number }[]
+}
+
 export interface Run {
+  /** When the retention setting deleted what the agent did on the way. */
+  detailsClearedAt?: string
   attention?: Attention
   /** How much code the run changed; only on a task's runs. */
   diffStat?: { files: number; additions: number; deletions: number }
@@ -1423,7 +1436,7 @@ export const api = {
     request<FileFolder>(`/api/v1/${source}/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`),
   folderFile: (source: ChangesSource, id: string, path: string) =>
     request<FileText>(`/api/v1/${source}/${encodeURIComponent(id)}/files/content?path=${encodeURIComponent(path)}`),
-  runDiff: (runId: string) => request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${runId}/diff`),
+  runDiff: (runId: string) => request<{ runId: string; diff: string; truncated: boolean; detailsClearedAt?: string }>(`/api/v1/runs/${runId}/diff`),
   /** A run's timeline, as the web and the phones draw it. */
   runTimeline: (id: string, limit?: number) =>
     request<RunTimeline>(`/api/v1/runs/${id}/timeline${limit ? `?limit=${limit}` : ''}`),
@@ -2238,6 +2251,10 @@ export const api = {
   /** baseUrl reaches this plane; machines' agentd should match its version. */
   systemInfo: () =>
     request<{ baseUrl: string; version: string; hosts?: MobileHost[]; agentdInstaller?: AgentdInstaller }>('/api/v1/system/info'),
+  storage: () => request<StorageStatus>('/api/v1/system/storage'),
+  setRunRetention: (runRetentionDays: number) =>
+    request<StorageStatus>('/api/v1/system/storage', { method: 'PUT', body: JSON.stringify({ runRetentionDays }) }),
+  compactStorage: () => request<StorageStatus>('/api/v1/system/storage/compact', { method: 'POST' }),
   machineJoinToken: () =>
     request<{ token: string; expiresAt: string }>('/api/v1/machines/join-token', {
       method: 'POST',
