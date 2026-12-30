@@ -106,7 +106,9 @@ func mergeEventFragments(ctx context.Context, tx *sql.Tx, runID string) (int64, 
 	}
 	var removed int64
 	for _, g := range groups {
-		if g.first == g.last {
+		// Readers take a row that starts like this for the runner's own status
+		// line and hide it, so a reply that happens to stays in pieces.
+		if g.first == g.last || strings.HasPrefix(g.text.String(), "prompt finished:") {
 			continue
 		}
 		payload := maps.Clone(g.rest)

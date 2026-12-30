@@ -69,6 +69,23 @@ func TestMergeEventFragments(t *testing.T) {
 	}
 }
 
+func TestMergeLeavesReplyThatLooksLikeStatus(t *testing.T) {
+	ctx := context.Background()
+	st := openDeliveryStore(t)
+	fragmentRun(t, st, "run_1", domain.RunSucceeded, time.Now())
+	for _, text := range []string{"prompt ", "finished: normal reply"} {
+		if _, err := st.AppendEvent(ctx, "run_1", "agent.message", piece("a", text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.AppendEvent(ctx, "run_1", "run.finished", nil); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := st.MergeRunFragments(ctx, "run_1"); err != nil || saved != 0 {
+		t.Fatalf("saved = %d err=%v, want 0", saved, err)
+	}
+}
+
 func TestMergeMessageFragments(t *testing.T) {
 	ctx := context.Background()
 	st := openDeliveryStore(t)
