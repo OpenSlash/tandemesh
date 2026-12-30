@@ -242,8 +242,8 @@ Archiving a conversation closes its terminal if the shell sits at its prompt. On
 a program (a dev server, a build) stays open: it moves to the terminal list, marked as from an
 archived conversation, until you close it.
 
-Ended terminals stay under **Recently ended** with everything they printed; **Reopen** starts a
-new shell in the same terminal and folder, below the earlier output.
+An ended terminal leaves the list. While it is still open it keeps everything it printed, and
+**Reopen** starts a new shell in the same terminal and folder, below the earlier output.
 
 If Codex or Claude Code was running in it when it ended, as after a reboot, the button says
 **Resume Codex** or **Resume Claude Code**. The shell opens in the folder the agent worked in and

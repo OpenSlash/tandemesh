@@ -393,7 +393,6 @@ const de: Messages = {
   'live.newTerminalTitle': 'Neues Terminal',
   'live.newTerminalHint': 'Starte eine Shell im gewählten Ordner. Sie läuft weiter, wenn du gehst.',
   'live.defaultFolder': 'Standardordner',
-  'live.recentTerminals': 'Kürzlich beendet',
   'live.sideTerminal': 'Terminal',
   'live.openTabs': 'Geöffnete Unterhaltungen und Terminals',
   'live.closeTab': 'Tab schließen; läuft weiter',

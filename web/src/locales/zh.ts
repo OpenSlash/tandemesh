@@ -391,7 +391,6 @@ const zh: Messages = {
   'live.newTerminalTitle': '新建终端',
   'live.newTerminalHint': '在所选目录启动 Shell，离开页面后继续运行。',
   'live.defaultFolder': '默认目录',
-  'live.recentTerminals': '最近结束',
   'live.sideTerminal': '终端',
   'live.openTabs': '已打开的会话和终端',
   'live.closeTab': '关闭标签，继续在后台运行',

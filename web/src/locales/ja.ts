@@ -391,7 +391,6 @@ const ja: Messages = {
   'live.newTerminalTitle': '新しいターミナル',
   'live.newTerminalHint': '選んだフォルダでシェル を起動します。ページを離れても動き続けます。',
   'live.defaultFolder': '既定のフォルダ',
-  'live.recentTerminals': '最近終了',
   'live.sideTerminal': 'ターミナル',
   'live.openTabs': '開いている会話とターミナル',
   'live.closeTab': 'タブを閉じる（実行は続きます）',
