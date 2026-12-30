@@ -106,6 +106,9 @@ type Run struct {
 	// when it said nothing, which counts as done. OutcomeReason is why.
 	Outcome       string `json:"outcome,omitempty"`
 	OutcomeReason string `json:"outcomeReason,omitempty"`
+	// DetailsClearedAt is when the plane deleted what the agent did on the
+	// way, by its retention setting; nil while it is all there.
+	DetailsClearedAt *time.Time `json:"detailsClearedAt,omitempty"`
 
 	Repo   string `json:"repo,omitempty"`
 	Base   string `json:"base,omitempty"`

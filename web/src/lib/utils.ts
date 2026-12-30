@@ -68,3 +68,10 @@ export function unsent(current: string, sent: string): string {
   const start = sent.trimEnd()
   return current.startsWith(start) ? current.slice(start.length).trimStart() : current
 }
+
+/** A size in bytes as people read it. */
+export function formatSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}

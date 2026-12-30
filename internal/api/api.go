@@ -76,6 +76,8 @@ type Server struct {
 	// syncNow wakes the sync loop before its next tick for the connections
 	// in syncWanted; syncedAt holds when each connection was last polled.
 	syncNow      chan struct{}
+	// housekeepNow starts the housekeeping before its next hour.
+	housekeepNow chan struct{}
 	syncWanted   sync.Map
 	syncedAt     sync.Map
 	importConnMu sync.Mutex
@@ -89,7 +91,7 @@ func (s *Server) ConfigureGitHubApp(app *githubapp.Client) { s.githubApp = app }
 func New(cfg config.Config, st *store.Store, sch *scheduler.Scheduler, h *hub.Hub, reg *integration.Registry, vault *credentials.Vault, log *slog.Logger) *Server {
 	slots := min(max(cfg.ImportConcurrency, 1), 8)
 	var resolver tenancy.Resolver = tenancy.Local{Store: st, User: cfg.User}
-	server := &Server{cfg: cfg, tenancy: resolver, store: st, sched: sch, hub: h, integrations: reg, vault: vault, log: log, live: newLiveHub(), terms: newTerminalHub(), previews: newPreviewHub(), debounceState: debounceState{at: map[string]time.Time{}}, reminderState: reminderState{reminded: map[string]time.Time{}}, importSlots: make(chan struct{}, slots), syncNow: make(chan struct{}, 1), importConns: map[string]chan struct{}{}}
+	server := &Server{cfg: cfg, tenancy: resolver, store: st, sched: sch, hub: h, integrations: reg, vault: vault, log: log, live: newLiveHub(), terms: newTerminalHub(), previews: newPreviewHub(), debounceState: debounceState{at: map[string]time.Time{}}, reminderState: reminderState{reminded: map[string]time.Time{}}, importSlots: make(chan struct{}, slots), syncNow: make(chan struct{}, 1), housekeepNow: make(chan struct{}, 1), importConns: map[string]chan struct{}{}}
 	go server.reapLiveHosts()
 	return server
 }
@@ -403,6 +405,9 @@ func (s *Server) Router() http.Handler {
 		r.Delete("/machines/{id}", s.deleteMachine)
 		r.Get("/runtimes", s.listRuntimes)
 		r.Get("/system/info", s.systemInfo)
+		r.Get("/system/storage", s.getStorage)
+		r.Put("/system/storage", s.putStorage)
+		r.Post("/system/storage/compact", s.compactStorage)
 		r.Post("/machines/join-token", s.createMachineJoinToken)
 		r.Post("/migration/export", s.exportMigration)
 		r.Post("/migration/import", s.importMigration)

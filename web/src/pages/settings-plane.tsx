@@ -2,7 +2,9 @@ import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Check, Copy, ExternalLink, Eye, EyeOff, Loader2, Network } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
-import { api, type TailscaleStatus } from '../lib/api'
+import { api, type StorageStatus, type TailscaleStatus } from '../lib/api'
+import { errorMessage } from '../lib/errors'
+import { formatSize } from '../lib/utils'
 import { desktopApi, type DesktopPlane } from '../lib/desktop'
 import { Button } from '../components/ui/button'
 import { Switch } from '../components/ui/switch'
@@ -70,6 +72,8 @@ export default function SettingsPlanePage() {
         <AIToolsSection base={status.localUrl} token={status.accessToken} />
       )}
 
+      <StorageSection />
+
       {desktop && status && (
         <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
           <h2 className="text-base font-medium">{t('plane.move')}</h2>
@@ -83,6 +87,58 @@ export default function SettingsPlanePage() {
         </section>
       )}
     </div>
+  )
+}
+
+// The plane's database: how long run details stay, and giving free space back.
+// Members without the admin role get 403 and see nothing.
+function StorageSection() {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  // Deleting goes on in the background after a choice, so the size is read again.
+  const { data, isError } = useQuery({ queryKey: ['storage'], queryFn: api.storage, refetchInterval: 15000 })
+  const onSuccess = (next: StorageStatus) => qc.setQueryData(['storage'], next)
+  const retain = useMutation({ mutationFn: api.setRunRetention, onSuccess })
+  const compact = useMutation({ mutationFn: api.compactStorage, onSuccess })
+  if (isError || !data) return null
+
+  const choose = async (days: number) => {
+    const current = data.runRetentionDays
+    const deletesMore = days > 0 && (current === 0 || days < current)
+    const runs = data.choices.find((choice) => choice.days === days)?.runs ?? 0
+    if (deletesMore && !(await confirmAction({ action: t('storage.confirmAction'), message: t('storage.confirm', { days, count: runs }), danger: true }))) return
+    retain.mutate(days)
+  }
+  const askCompact = async () => {
+    if (await confirmAction({ action: t('storage.compact'), message: t('storage.compactConfirm') })) compact.mutate()
+  }
+  const error = retain.error ?? compact.error
+  return (
+    <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
+      <h2 className="text-base font-medium">{t('storage.title')}</h2>
+      <p className="mt-0.5 text-sm text-muted">
+        {t(data.compactable ? 'storage.size' : 'storage.sizeOnly', { size: formatSize(data.sizeBytes), free: formatSize(data.freeBytes) })}
+      </p>
+      <div className="mt-3 divide-y divide-line border-t border-line text-sm">
+        <SettingRow label={t('storage.retention')} hint={t('storage.retentionHint')}>
+          <Segmented
+            label={t('storage.retention')}
+            value={String(data.runRetentionDays)}
+            options={data.choices.map(({ days }) => ({ value: String(days), label: days ? t('storage.days', { count: days }) : t('storage.off') }))}
+            onChange={(days) => void choose(Number(days))}
+          />
+        </SettingRow>
+        {data.compactable && (
+          <SettingRow label={t('storage.compact')} hint={t('storage.compactHint')}>
+            <Button size="sm" disabled={compact.isPending} onClick={() => void askCompact()}>
+              {compact.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {t('storage.compact')}
+            </Button>
+          </SettingRow>
+        )}
+      </div>
+      {error && <p role="alert" className="mt-1 text-xs text-err">{errorMessage(error)}</p>}
+    </section>
   )
 }
 

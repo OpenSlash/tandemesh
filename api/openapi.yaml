@@ -3360,6 +3360,56 @@ paths:
                   items:
                     type: array
                     items: { $ref: "#/components/schemas/MobileDevice" }
+  /api/v1/system/storage:
+    get:
+      summary: Size of the plane's database and how long run details are kept
+      description: Owners and admins only.
+      responses:
+        "200":
+          description: Storage
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Storage" }
+        "403": { description: Not an owner or admin }
+    put:
+      summary: Set how long run details are kept
+      description: >-
+        Starts deleting right away, in the background. Deleted are an agent's
+        messages along the way, thoughts, plans, tool calls, their output and
+        the diff. The run, its milestones, final reply, usage and approvals
+        stay. Runs that wait for a person, the latest run of an open task and
+        runs of a session used since are left alone. Owners and admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [runRetentionDays]
+              properties:
+                runRetentionDays: { type: integer, enum: [0, 30, 90, 180], description: 0 keeps everything }
+      responses:
+        "200":
+          description: Storage
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Storage" }
+        "400": { description: Not one of the choices }
+        "403": { description: Not an owner or admin }
+  /api/v1/system/storage/compact:
+    post:
+      summary: Give the free space of a SQLite database back to the disk
+      description: >-
+        The plane answers nothing else meanwhile, and the disk needs room for a
+        second copy. Owners and admins only.
+      responses:
+        "200":
+          description: Storage
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Storage" }
+        "403": { description: Not an owner or admin }
+        "409": { description: The database, PostgreSQL, reclaims space on its own }
   /api/v1/tailscale:
     get:
       summary: Embedded Tailscale node status
@@ -4324,6 +4374,20 @@ components:
               type: { type: string }
               multi: { type: boolean }
               labelPrefix: { type: string, description: "Legacy label prefix when a task predates structured projection" }
+    Storage:
+      type: object
+      properties:
+        sizeBytes: { type: integer }
+        freeBytes: { type: integer, description: Part of sizeBytes that new data will reuse }
+        compactable: { type: boolean }
+        runRetentionDays: { type: integer, description: 0 keeps everything }
+        choices:
+          type: array
+          items:
+            type: object
+            properties:
+              days: { type: integer }
+              runs: { type: integer, description: Runs whose details this choice would delete now }
     Run:
       type: object
       properties:
@@ -4361,6 +4425,7 @@ components:
         retryAt: { type: string, format: date-time, nullable: true, description: When a queued run is tried again after its agent's model failed; absent when it is not waiting }
         outcome: { type: string, enum: [done, skipped, handed_back], description: What the agent said came of a task run; absent means it said nothing, which counts as done }
         outcomeReason: { type: string, description: Why, in the agent's words }
+        detailsClearedAt: { type: string, format: date-time, description: When the retention setting deleted the run's details; absent while they are kept }
         waitingFor:
           allOf: [{ $ref: "#/components/schemas/RunWait" }]
           description: Why a queued run does not start; only when one run is read

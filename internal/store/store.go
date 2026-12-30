@@ -258,6 +258,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE runs ADD COLUMN outcome TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN outcome_reason TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN fragments_merged_at_ms INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE runs ADD COLUMN details_cleared_at_ms INTEGER NOT NULL DEFAULT 0`,
 		// It counted jobs without a session as one session's.
 		`DROP INDEX IF EXISTS git_jobs_session_pending_idx`,
 		`UPDATE tasks SET execution_state = 'pending' WHERE status NOT IN ('done', 'cancelled') AND EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks dep ON dep.id = d.depends_on WHERE d.task_id = tasks.id AND dep.status NOT IN ('done', 'cancelled'))`,
@@ -585,7 +586,7 @@ const runColumns = `id, workspace_id, provider, instance, work_type, work_id, wo
 	error_code, error_message, created_at_ms, started_at_ms, ended_at_ms, lease_expires_ms,
 	variant_of, variant_label, task_id, role, session_id,
 	input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, usage_estimated, model,
-	created_by, backend_session_id, affinity_machine_id, affinity_until_ms, retries, retry_at_ms, outcome, outcome_reason, ` + runAttention
+	created_by, backend_session_id, affinity_machine_id, affinity_until_ms, retries, retry_at_ms, outcome, outcome_reason, details_cleared_at_ms, ` + runAttention
 
 func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 	var (
@@ -600,6 +601,7 @@ func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 		attention string
 		affinity  int64
 		retryAt   int64
+		cleared   int64
 	)
 	err := sc.Scan(&r.ID, &r.WorkspaceID, &r.Work.Provider, &r.Work.Instance, &r.Work.Type, &r.Work.ID,
 		&r.Work.URL, &r.Work.Revision, &snap, &r.AutomationID, &r.AgentID, &r.MachineID, &status,
@@ -607,7 +609,7 @@ func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 		&r.ErrorCode, &r.ErrorMessage, &created, &started, &ended, &lease,
 		&r.VariantOf, &r.VariantLabel, &r.TaskID, &r.Role, &r.SessionID,
 		&r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.CostUSD, &r.UsageEstimated, &r.Model,
-		&r.CreatedBy, &r.BackendSessionID, &r.AffinityMachineID, &affinity, &r.Retries, &retryAt, &r.Outcome, &r.OutcomeReason, &attention)
+		&r.CreatedBy, &r.BackendSessionID, &r.AffinityMachineID, &affinity, &r.Retries, &retryAt, &r.Outcome, &r.OutcomeReason, &cleared, &attention)
 	if err != nil {
 		return nil, err
 	}
@@ -625,6 +627,10 @@ func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 	if retryAt > 0 && r.Status == domain.RunQueued {
 		t := fromMS(retryAt)
 		r.RetryAt = &t
+	}
+	if cleared > 0 {
+		t := fromMS(cleared)
+		r.DetailsClearedAt = &t
 	}
 	return &r, nil
 }

@@ -21,7 +21,7 @@ import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
 import { waitText } from '../lib/wait'
-import { formatTime } from '../lib/i18n'
+import { formatDate, formatTime } from '../lib/i18n'
 
 const TERMINAL = ['succeeded', 'failed', 'cancelled']
 // In one of these the run has an agent at work that can be told something.
@@ -185,7 +185,7 @@ export function RunDetailScreen() {
     title: t('run.title'),
     menuLabel: t('terminal.more'),
     menu: run ? [
-      { key: 'changes', label: t('run.viewDiff'), symbol: 'arrow.triangle.branch', icon: 'changes' },
+      ...(run.detailsClearedAt ? [] : [{ key: 'changes', label: t('run.viewDiff'), symbol: 'arrow.triangle.branch', icon: 'changes' as const }]),
       ...(run.work?.url ? [{ key: 'source', label: t('run.openSource'), symbol: 'arrow.up.right.square', icon: 'preview' as const }] : []),
     ] : [],
   }, {
@@ -281,6 +281,7 @@ export function RunDetailScreen() {
         ) : null}
 
         <Fold title={t('run.transcript')} initiallyOpen>
+          {run.detailsClearedAt ? <Text className="mb-2 text-muted text-xs">{t('run.detailsCleared', { date: formatDate(run.detailsClearedAt) })}</Text> : null}
           {hasMore ? <Text className="mb-2 text-muted text-xs">{t('run.timelineTruncated')}</Text> : null}
           <RunTimeline rows={rows} machineName={machineName} />
         </Fold>

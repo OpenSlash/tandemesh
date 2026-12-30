@@ -80,7 +80,20 @@ export interface AttentionItem extends Attention {
   kind?: 'permission' | 'question' | 'auth'
 }
 
+/** The plane's database, and how long run details stay in it. */
+export interface StorageStatus {
+  sizeBytes: number
+  /** Reused for new data; only compacting gives it back to the disk. */
+  freeBytes: number
+  compactable: boolean
+  runRetentionDays: number
+  /** What can be chosen, with how many runs it would clear now. */
+  choices: { days: number; runs: number }[]
+}
+
 export interface Run {
+  /** When the retention setting deleted what the agent did on the way. */
+  detailsClearedAt?: string
   attention?: Attention
   /** How much code the run changed; only on a task's runs. */
   diffStat?: { files: number; additions: number; deletions: number }
@@ -2238,6 +2251,10 @@ export const api = {
   /** baseUrl reaches this plane; machines' agentd should match its version. */
   systemInfo: () =>
     request<{ baseUrl: string; version: string; hosts?: MobileHost[]; agentdInstaller?: AgentdInstaller }>('/api/v1/system/info'),
+  storage: () => request<StorageStatus>('/api/v1/system/storage'),
+  setRunRetention: (runRetentionDays: number) =>
+    request<StorageStatus>('/api/v1/system/storage', { method: 'PUT', body: JSON.stringify({ runRetentionDays }) }),
+  compactStorage: () => request<StorageStatus>('/api/v1/system/storage/compact', { method: 'POST' }),
   machineJoinToken: () =>
     request<{ token: string; expiresAt: string }>('/api/v1/machines/join-token', {
       method: 'POST',

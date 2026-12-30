@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ChevronRight, Zap } from 'lucide-react'
 import { api, type TimelineRow } from '../lib/api'
 import { waitText } from '../lib/wait'
-import { useI18n } from '../lib/i18n'
+import { formatDate, useI18n } from '../lib/i18n'
 import { runTitle, takesMessages, useAutomationName } from '../lib/run'
 import { errorMessage } from '../lib/errors'
 import { cn, readableWorkId, refId } from '../lib/utils'
@@ -157,6 +157,7 @@ export default function RunDetailPage() {
             </Fold>
           )}
           <Fold title={t('runs.timeline')} aside={t('runs.timelineOrder')} open>
+            {run?.detailsClearedAt && <p className="border-b border-line px-3 py-2 text-xs text-muted">{t('runs.detailsCleared', { date: formatDate(run.detailsClearedAt) })}</p>}
             {timeline?.hasMore && <p className="border-b border-line px-3 py-2 text-xs text-muted">{t('runs.timelineTruncated')}</p>}
             <RunTimeline rows={rows} live={!terminal} machineName={machineName} />
           </Fold>

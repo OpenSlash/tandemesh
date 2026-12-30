@@ -21,10 +21,12 @@ func (s *Server) HousekeepingLoop(ctx context.Context) {
 	for {
 		s.clearDeliveryBodies(ctx, time.Now())
 		s.mergeFragments(ctx, time.Now())
+		s.clearRunDetails(ctx, time.Now())
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		case <-s.housekeepNow:
 		}
 	}
 }
@@ -65,5 +67,45 @@ func (s *Server) mergeFragments(ctx context.Context, now time.Time) {
 	}
 	if saved > 0 {
 		s.log.Info("merged streamed fragments", "runs", len(ids), "rows", saved)
+	}
+}
+
+// clearRunDetails deletes the details of runs older than the retention the
+// owner chose. It is off unless they did.
+func (s *Server) clearRunDetails(ctx context.Context, now time.Time) {
+	days, err := s.store.RunRetentionDays(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.log.Warn("read run retention", "error", err)
+		}
+		return
+	}
+	if days <= 0 {
+		return
+	}
+	before := now.AddDate(0, 0, -days)
+	ids, err := s.store.ListClearableRuns(ctx, before)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.log.Warn("list runs past retention", "error", err)
+		}
+		return
+	}
+	cleared := 0
+	for _, id := range ids {
+		ok, err := s.store.ClearRunDetails(ctx, id, before)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			s.log.Warn("clear run details", "run", id, "error", err)
+			continue
+		}
+		if ok {
+			cleared++
+		}
+	}
+	if cleared > 0 {
+		s.log.Info("cleared details of old runs", "runs", cleared, "days", days)
 	}
 }
