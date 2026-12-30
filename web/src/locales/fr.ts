@@ -393,7 +393,6 @@ const fr: Messages = {
   'live.newTerminalTitle': 'Nouveau terminal',
   'live.newTerminalHint': 'Lancez un shell dans le dossier choisi. Il reste actif après votre départ.',
   'live.defaultFolder': 'Dossier par défaut',
-  'live.recentTerminals': 'Terminés récemment',
   'live.sideTerminal': 'Terminal',
   'live.openTabs': 'Conversations et terminaux ouverts',
   'live.closeTab': 'Fermer l\'onglet ; l\'exécution continue',

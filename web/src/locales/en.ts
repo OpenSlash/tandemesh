@@ -392,7 +392,6 @@ const en = {
   'live.newTerminalTitle': 'New terminal',
   'live.newTerminalHint': 'Start a shell in the chosen folder. It keeps running when you leave.',
   'live.defaultFolder': 'Default folder',
-  'live.recentTerminals': 'Recently ended',
   'live.sideTerminal': 'Terminal',
   'live.openTabs': 'Open conversations and terminals',
   'live.closeTab': 'Close tab; it keeps running',

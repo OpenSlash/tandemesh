@@ -391,7 +391,6 @@ const ko: Messages = {
   'live.newTerminalTitle': '새 터미널',
   'live.newTerminalHint': '선택한 폴더에서 셸을 실행해요. 페이지를 떠나도 계속 실행돼요.',
   'live.defaultFolder': '기본 폴더',
-  'live.recentTerminals': '최근 종료',
   'live.sideTerminal': '터미널',
   'live.openTabs': '열린 대화와 터미널',
   'live.closeTab': '탭 닫기 (계속 실행돼요)',

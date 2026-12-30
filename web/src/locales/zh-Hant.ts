@@ -391,7 +391,6 @@ const zhHant: Messages = {
   'live.newTerminalTitle': '新增終端',
   'live.newTerminalHint': '在所選目錄啟動 Shell，離開頁面後繼續執行。',
   'live.defaultFolder': '預設目錄',
-  'live.recentTerminals': '最近結束',
   'live.sideTerminal': '終端',
   'live.openTabs': '已開啟的對話和終端機',
   'live.closeTab': '關閉分頁，繼續在背景執行',

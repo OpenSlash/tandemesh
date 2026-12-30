@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Archive, Folder, FolderTree, GitCompare, Globe, MessageSquare, PencilLine, Plus, Power, Search, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react'
 import { api, type Conversation, type Machine, type DirectoryListing, type RuntimeInfo, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
-import { useI18n, formatDateTime } from '../lib/i18n'
+import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { confirmAction } from '../components/ui/ask'
@@ -245,21 +245,6 @@ export default function ConversationsPage() {
       setActionError(errorMessage(error))
     }
   }
-  // Ended terminals keep their output; the latest stay listed to read back
-  // and reopen in the same place.
-  const endedTerminals = useMemo(
-    () =>
-      (terminalData?.items ?? [])
-        .filter((terminal) => !terminal.agentSessionId && (terminal.status === 'exited' || terminal.status === 'closed'))
-        .filter((terminal) => machineFilter === 'all' || terminal.machineId === machineFilter)
-        .filter((terminal) => {
-          const text = query.trim().toLowerCase()
-          return !text || `${terminal.name ?? ''} ${terminal.shell} ${terminal.cwd ?? ''}`.toLowerCase().includes(text)
-        })
-        .sort((a, b) => (b.lastSeenAt ?? b.createdAt).localeCompare(a.lastSeenAt ?? a.createdAt))
-        .slice(0, 20),
-    [terminalData, machineFilter, query],
-  )
   const { data: liveData, refetch: refetchHosts } = useQuery({
     queryKey: ['live-hosts'],
     queryFn: api.liveHosts,
@@ -825,33 +810,7 @@ export default function ConversationsPage() {
               </div>
             )
           })}
-          {endedTerminals.length > 0 && (
-            <div className="mb-2">
-              <div className="px-2 py-1 text-xs uppercase tracking-wider text-dim">{t('live.recentTerminals')}</div>
-              {endedTerminals.map((terminal) => {
-                const machine = machines.find((item) => item.id === terminal.machineId)
-                return (
-                  <button
-                    key={terminal.id}
-                    onClick={() => setSelected(TERMINAL + terminal.id)}
-                    className={cn(
-                      'mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left',
-                      selectedTerminalId === terminal.id ? 'bg-panel2 text-fg' : 'text-dim hover:bg-panel2/50 hover:text-fg',
-                    )}
-                  >
-                    <SquareTerminal className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-60" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm">{terminal.name || (terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder'))}</span>
-                      <span className="mt-0.5 block truncate text-xs text-dim">
-                        {machine?.name ?? terminal.machineId} · {formatDateTime(terminal.lastSeenAt ?? terminal.createdAt)}
-                      </span>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          {filtered.length === 0 && filteredTerminals.length === 0 && endedTerminals.length === 0 && <p className="px-2 py-4 text-sm text-muted">{t('live.none')}</p>}
+          {filtered.length === 0 && filteredTerminals.length === 0 && <p className="px-2 py-4 text-sm text-muted">{t('live.none')}</p>}
           {hasMore && (
             <Button
               size="sm"
