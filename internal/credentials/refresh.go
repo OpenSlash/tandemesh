@@ -37,6 +37,14 @@ func (v *Vault) Ensure(ctx context.Context, provider, subject string) (integrati
 	if !configured {
 		return cred, true, nil
 	}
+	v.refreshing.Lock()
+	defer v.refreshing.Unlock()
+	// Another call may have refreshed it while this one waited.
+	if current, ok, err := v.Get(ctx, provider, subject); err != nil || !ok {
+		return cred, ok, err
+	} else if current.AccessToken != cred.AccessToken {
+		return current, true, nil
+	}
 	refreshed, err := v.refresh(ctx, provider, cred, client)
 	if err != nil {
 		v.log.Warn("oauth refresh failed", "provider", provider, "err", err)
@@ -45,7 +53,36 @@ func (v *Vault) Ensure(ctx context.Context, provider, subject string) (integrati
 	if err := v.Put(ctx, refreshed); err != nil {
 		return cred, true, err
 	}
+	v.shareRefreshed(ctx, cred.RefreshToken, refreshed)
 	return refreshed, true, nil
+}
+
+// shareRefreshed updates the other credentials from the same sign-in, such
+// as a connection and the account of the person who made it. Platforms that
+// replace the refresh token on use take a second use of the old one for
+// theft and end the whole sign-in.
+func (v *Vault) shareRefreshed(ctx context.Context, used string, refreshed integration.Credential) {
+	if refreshed.RefreshToken == used {
+		return
+	}
+	stored, err := v.List(ctx)
+	if err != nil {
+		v.log.Warn("share refreshed credential", "provider", refreshed.Provider, "err", err)
+		return
+	}
+	for _, meta := range stored {
+		if meta.Provider != refreshed.Provider || meta.Subject == subjectOf(refreshed.Subject) {
+			continue
+		}
+		other, ok, err := v.Get(ctx, meta.Provider, meta.Subject)
+		if err != nil || !ok || other.RefreshToken != used {
+			continue
+		}
+		other.AccessToken, other.RefreshToken, other.ExpiresAt = refreshed.AccessToken, refreshed.RefreshToken, refreshed.ExpiresAt
+		if err := v.Put(ctx, other); err != nil {
+			v.log.Warn("share refreshed credential", "provider", other.Provider, "err", err)
+		}
+	}
 }
 
 func (v *Vault) refresh(ctx context.Context, provider string, cred integration.Credential, client OAuthClient) (integration.Credential, error) {
