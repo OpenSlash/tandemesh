@@ -348,7 +348,8 @@ export default function Layout() {
           </div>
           <nav className="flex flex-col gap-0.5">
             {personal.map((entry) => <NavItem key={entry.label} {...entry} />)}
-            <div className="my-2.5 border-t border-line" />
+            {/* Only the list sets each workspace apart; the select above already scopes everything. */}
+            {listed && <div className="my-2.5 border-t border-line" />}
             {listed ? <WorkspaceGroups pages={[tasks, ...work]} /> : work.map((entry) => <NavItem key={entry.label} {...entry} />)}
             <SharedGroup />
           </nav>
