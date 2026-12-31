@@ -81,8 +81,8 @@ func (s *Store) GetImportBatch(ctx context.Context, id string) (*domain.ImportBa
 
 // AddImportItem records a task created by an import batch.
 func (s *Store) AddImportItem(ctx context.Context, batchID, taskID, workID string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO import_items(batch_id, task_id, work_id)
-		VALUES (?,?,?)`, batchID, taskID, workID)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO import_items(batch_id, task_id, work_id)
+		VALUES (?,?,?) ON CONFLICT(batch_id, task_id) DO NOTHING`, batchID, taskID, workID)
 	return err
 }
 

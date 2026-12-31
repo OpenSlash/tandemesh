@@ -52,4 +52,6 @@ func TestPostgresStore(t *testing.T) {
 	if err != nil || len(events) == 0 {
 		t.Fatalf("events = %+v err=%v", events, err)
 	}
+	checkEventPayloads(t, st, id)
+	checkRepeatedInserts(t, st, id)
 }

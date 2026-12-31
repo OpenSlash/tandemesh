@@ -1654,22 +1654,45 @@ func (s *Store) RunDiffs(ctx context.Context, runIDs []string) (map[string]strin
 		args[i] = id
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?,", len(runIDs)), ",")
-	rows, err := s.db.QueryContext(ctx, `SELECT run_id, COALESCE(json_extract(payload, '$.diff'), '') FROM run_events
+	rows, err := s.db.QueryContext(ctx, `SELECT run_id, payload FROM run_events
 		WHERE type = 'workspace.diff' AND run_id IN (`+marks+`) ORDER BY seq`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("run diffs: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var runID, diff string
-		if err := rows.Scan(&runID, &diff); err != nil {
+		var runID, raw string
+		if err := rows.Scan(&runID, &raw); err != nil {
 			return nil, fmt.Errorf("scan run diff: %w", err)
 		}
-		if diff != "" {
-			out[runID] = diff
+		var payload struct {
+			Diff string `json:"diff"`
+		}
+		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+			return nil, fmt.Errorf("read run diff: %w", err)
+		}
+		if payload.Diff != "" {
+			out[runID] = payload.Diff
 		}
 	}
 	return out, rows.Err()
+}
+
+// payloadText reads a text field of an event's payload; each database has its
+// own way. On Postgres the json type keeps an escaped NUL, which jsonb refuses.
+func (s *Store) payloadText(field string) string {
+	if s.postgres {
+		return `(payload::json->>'` + field + `')`
+	}
+	return `json_extract(payload, '$.` + field + `')`
+}
+
+// payloadChunk tells whether an event is a piece of a streamed message.
+func (s *Store) payloadChunk() string {
+	if s.postgres {
+		return `COALESCE(payload::json->>'chunk', '') = 'true'`
+	}
+	return `COALESCE(json_extract(payload, '$.chunk'), 0) = 1`
 }
 
 // ListTranscriptEvents returns a run's newest events, older than before when
@@ -1681,7 +1704,7 @@ func (s *Store) ListTranscriptEvents(ctx context.Context, runID string, before, 
 		before = math.MaxInt32
 	}
 	return s.listEventsQuery(ctx, `SELECT run_id, seq, ts_ms, type, payload FROM run_events
-		WHERE run_id = ? AND seq < ? AND (type <> 'agent.message' OR json_extract(payload, '$.chunk') IS NOT 1 OR seq > (
+		WHERE run_id = ? AND seq < ? AND (type <> 'agent.message' OR NOT (`+s.payloadChunk()+`) OR seq > (
 			SELECT COALESCE(MAX(seq), 0) FROM run_events WHERE run_id = ? AND type = 'agent.message.complete'))
 		ORDER BY seq DESC LIMIT ?`, runID, before, runID, limit)
 }
@@ -1690,9 +1713,9 @@ func (s *Store) ListTranscriptEvents(ctx context.Context, runID string, before, 
 // before seq, joined from its pieces; empty when its pieces carry no id.
 func (s *Store) StreamedMessageBefore(ctx context.Context, runID string, before int) (string, error) {
 	var id sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT json_extract(payload, '$.messageId') FROM run_events
-		WHERE run_id = ? AND seq < ? AND type = 'agent.message' AND json_extract(payload, '$.chunk') = 1
-			AND COALESCE(json_extract(payload, '$.role'), '') <> 'thought'
+	err := s.db.QueryRowContext(ctx, `SELECT `+s.payloadText("messageId")+` FROM run_events
+		WHERE run_id = ? AND seq < ? AND type = 'agent.message' AND `+s.payloadChunk()+`
+			AND COALESCE(`+s.payloadText("role")+`, '') <> 'thought'
 		ORDER BY seq DESC LIMIT 1`, runID, before).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && id.String == "") {
 		return "", nil
@@ -1700,8 +1723,8 @@ func (s *Store) StreamedMessageBefore(ctx context.Context, runID string, before 
 	if err != nil {
 		return "", fmt.Errorf("last streamed message: %w", err)
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(json_extract(payload, '$.text'), '') FROM run_events
-		WHERE run_id = ? AND seq < ? AND type = 'agent.message' AND json_extract(payload, '$.messageId') = ?
+	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(`+s.payloadText("text")+`, '') FROM run_events
+		WHERE run_id = ? AND seq < ? AND type = 'agent.message' AND `+s.payloadText("messageId")+` = ?
 		ORDER BY seq`, runID, before, id.String)
 	if err != nil {
 		return "", fmt.Errorf("streamed message pieces: %w", err)
