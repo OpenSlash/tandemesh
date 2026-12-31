@@ -3,11 +3,12 @@ import { acpLabel, acpName, isMode, acpSelection, readACPSettings, type ACPSetti
 import { acpIcon } from './acp-icon'
 import { mergeActivity } from '../lib/directActivity'
 import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { FileText, Paperclip, PlugZap, SquareSlash, WifiOff, X } from 'lucide-react'
+import { FileText, Paperclip, PlugZap, Search, SquareSlash, WifiOff, X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { ChatHeader } from './chat-header'
+import { SideToggle } from './side-dock'
 import { LiveThread } from './live-thread'
 import { Composer } from './composer'
 import { Picker } from './ui/select'
@@ -528,6 +529,7 @@ export function LiveSessionChat({
     return label === key ? value : label
   }
   const permissionChoices = PERMISSION_MODES[runtime ?? ''] ?? [permissionMode]
+  const [searching, setSearching] = useState(false)
 
   useEffect(() => {
     if (!shared.ready || working || !controller || !connected || queue.length === 0) return
@@ -566,7 +568,10 @@ export function LiveSessionChat({
             </span>
           )}
         </>}
-        actions={headerActions}
+        actions={<>
+          <SideToggle icon={Search} label={t('thread.search')} hideLabel={t('thread.hideSearch')} active={searching} onClick={() => setSearching(!searching)} />
+          {headerActions}
+        </>}
       />
 
       {error && <p className="border-b border-line px-3 py-1.5 text-sm text-err">{error}</p>}
@@ -576,6 +581,7 @@ export function LiveSessionChat({
         busy={working}
         empty={hostId ? t('live.empty') : t('live.noMessages')}
         approval={controller ? permission?.requestId : undefined}
+        search={searching ? { onClose: () => setSearching(false) } : undefined}
         onApproval={(approved) => respondPermission(approved ? 'approved' : 'denied')}
       />
 

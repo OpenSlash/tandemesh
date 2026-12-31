@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, GitCompare, Globe, Paperclip, RotateCcw, Sparkles, SquareTerminal, X } from 'lucide-react'
+import { ArrowLeft, GitCompare, Globe, Paperclip, RotateCcw, Search, Sparkles, SquareTerminal, X } from 'lucide-react'
 import { ChatHeader } from '../components/chat-header'
 import { Composer } from '../components/composer'
 import { LiveThread } from '../components/live-thread'
@@ -68,6 +68,7 @@ function SessionDetail({ id }: { id: string }) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [side, setSide] = useState<'' | 'changes' | 'preview' | 'terminal'>('')
   const [titleDraft, setTitleDraft] = useState<string | null>(null)
+  const [searching, setSearching] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const { data } = useQuery({ queryKey: ['session', id], queryFn: () => api.session(id), refetchInterval: 4000 })
   const sess = data?.session
@@ -274,6 +275,7 @@ function SessionDetail({ id }: { id: string }) {
                 <RotateCcw className="h-3.5 w-3.5" />
               </Button>
             )}
+            <SideToggle icon={Search} label={t('thread.search')} hideLabel={t('thread.hideSearch')} active={searching} onClick={() => setSearching(!searching)} />
             {([
               ['changes', GitCompare, 'directGit.title', 'directGit.hide'],
               ['preview', Globe, 'preview.title', 'preview.hide'],
@@ -297,6 +299,7 @@ function SessionDetail({ id }: { id: string }) {
             editing={editMessage.isPending}
             onRegenerate={closed ? undefined : () => regenerate.mutate()}
             regenerating={regenerate.isPending}
+            search={searching ? { onClose: () => setSearching(false) } : undefined}
           />
         )}
         <SessionAsks sessionId={id} runId={sess?.lastRunId} />

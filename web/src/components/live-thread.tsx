@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useRef, useState } from 'react'
 import { AssistantRuntimeProvider, AuiIf, MessagePrimitive, ThreadPrimitive, useAuiState, useExternalStoreRuntime } from '@assistant-ui/react'
-import { ArrowDown, Check, ChevronDown, Loader2, Pencil, RotateCcw, ShieldQuestion, TerminalSquare, X } from 'lucide-react'
+import { ArrowDown, Check, ChevronDown, Loader2, Pencil, RotateCcw, Search, ShieldQuestion, TerminalSquare, X } from 'lucide-react'
 import { readActivity } from '../lib/directActivity'
 import { useI18n } from '../lib/i18n'
 import { toThreadMessage, toTurns, type Turn } from '../lib/live-turns'
@@ -15,6 +15,7 @@ import { PlanSteps } from './direct-activity'
 import { RunFailure } from './run-failure'
 import type { ChatMessage } from './live-session-chat'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 import { Textarea } from './ui/textarea'
 
 // From this many tool calls in a row on, they fold into one line.
@@ -38,7 +39,7 @@ type ThreadActions = {
 const Actions = createContext<ThreadActions & { busy: boolean }>({ busy: false })
 
 /** A conversation, shown with assistant-ui. Its source, state and sending stay with the caller. */
-export function LiveThread({ messages, busy, empty, approval, onApproval, older, ...actions }: ThreadActions & {
+export function LiveThread({ messages: all, busy, empty, approval, onApproval, older, search, ...actions }: ThreadActions & {
   messages: ChatMessage[]
   busy: boolean
   empty: string
@@ -47,8 +48,16 @@ export function LiveThread({ messages, busy, empty, approval, onApproval, older,
   onApproval?: (approved: boolean) => void
   /** Earlier messages not loaded yet. */
   older?: { load: () => void; loading: boolean }
+  /** Shows a search bar that narrows the thread to the messages that match; onClose puts it away. */
+  search?: { onClose: () => void }
 }) {
   const { t } = useI18n()
+  const [query, setQuery] = useState('')
+  const wanted = search ? query.trim().toLowerCase() : ''
+  const messages = useMemo(
+    () => (wanted ? all.filter((message) => `${message.text}\n${message.result?.output ?? ''}`.toLowerCase().includes(wanted)) : all),
+    [all, wanted],
+  )
   const before = useRef<Turn[]>([])
   const turns = useMemo(() => (before.current = toTurns(messages, busy, approval, before.current)), [messages, busy, approval])
   const runtime = useExternalStoreRuntime<Turn>({
@@ -64,9 +73,23 @@ export function LiveThread({ messages, busy, empty, approval, onApproval, older,
     <AssistantRuntimeProvider runtime={runtime}>
      <Actions.Provider value={shared}>
       <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col">
+        {search && (
+          <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1">
+            <Search className="h-3.5 w-3.5 shrink-0 text-muted" />
+            <Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('thread.searchPlaceholder')}
+              aria-label={t('thread.search')} className="h-7 flex-1 border-0 bg-transparent px-0 focus:ring-0"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') search.onClose()
+              }} />
+            {wanted && <span className="shrink-0 text-xs text-muted">{messages.length}/{all.length}</span>}
+            <Button size="icon-xs" variant="ghost" title={t('common.close')} aria-label={t('common.close')} onClick={search.onClose}>
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        )}
         <ThreadPrimitive.Viewport className="min-h-0 flex-1 overflow-y-auto p-4">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-            {older && (
+            {older && !wanted && (
               <div className="flex justify-center">
                 <Button size="xs" variant="ghost" disabled={older.loading} onClick={older.load}>
                   {older.loading ? <Loader2 className="h-3 w-3 animate-spin" /> : t('session.loadOlder')}
@@ -74,7 +97,7 @@ export function LiveThread({ messages, busy, empty, approval, onApproval, older,
               </div>
             )}
             <AuiIf condition={(s) => s.thread.isEmpty}>
-              <p className="py-6 text-center text-sm text-muted">{empty}</p>
+              <p className="py-6 text-center text-sm text-muted">{wanted ? t('thread.noMatch', { query: query.trim() }) : empty}</p>
             </AuiIf>
             <ThreadPrimitive.Messages>{({ message }) => (message.role === 'user' ? <UserMessage /> : <AgentMessage />)}</ThreadPrimitive.Messages>
           </div>

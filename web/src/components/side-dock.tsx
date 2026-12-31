@@ -47,7 +47,7 @@ export function SideDock({ kind, half, children }: {
   )
 }
 
-/** A header button that shows or hides one side panel. */
+/** A header button that shows or hides something beside or over the conversation: a side panel, the search bar. */
 export function SideToggle({ icon: Icon, label, hideLabel, active, onClick }: {
   icon: ComponentType<{ className?: string }>
   label: string
