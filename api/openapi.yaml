@@ -2758,6 +2758,61 @@ paths:
         "201": { description: Chat opened }
         "200": { description: The chat already open for this run }
         "409": { description: The group has no lead }
+  /api/v1/groups/{id}/chat:
+    post:
+      summary: Open a chat with a group's lead, before there is a task
+      description: |
+        Opens a new chat each time, with the group's lead (its first member when none is named), told
+        which team it belongs to and that the person may hand the outcome to the team. The agent may do
+        anything an ordinary chat may, changing files included. The session carries `groupId` and is
+        never reused for the lead's own runs. Hand the outcome to the group with
+        `POST /api/v1/sessions/{id}/handoff`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                repo: { type: string, description: "owner/name the chat works in; empty for none" }
+      responses:
+        "201": { description: Chat opened }
+        "404": { description: No such group }
+        "409": { description: The group has no members }
+  /api/v1/sessions/{id}/handoff:
+    post:
+      summary: Hand a group chat's outcome to its group
+      description: |
+        Creates a local task with the title and body, assigns it to the group the chat was opened for and
+        starts a group run on it, in `repo` or else the chat's repository. The chat becomes that run's
+        lead chat (it then carries `taskId` and `groupRunId`). A chat hands off once.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string }
+                body: { type: string }
+                repo: { type: string }
+      responses:
+        "201":
+          description: The task and the group run working on it
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  task: { $ref: "#/components/schemas/Task" }
+                  groupRun: { $ref: "#/components/schemas/GroupRun" }
+        "400": { description: No title }
+        "409": { description: "The chat was not opened for a group, already handed off, or the group is gone or busy" }
+        "422": { description: The group cannot work the task }
   /api/v1/tasks/{id}/merge:
     get:
       summary: Whether a pull request can be merged

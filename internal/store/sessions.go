@@ -29,10 +29,10 @@ func (s *Store) CreateAgentSession(ctx context.Context, sess *domain.AgentSessio
 	}
 	sess.UpdatedAt = now
 	_, err := s.db.ExecContext(ctx, `INSERT INTO agent_sessions
-		(id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status, backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, group_run_id)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		(id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status, backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, group_run_id, group_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		sess.ID, sess.WorkspaceID, sess.TaskID, sess.AgentID, sess.Backend, sess.Model, sess.Reasoning, sess.Mode, sess.Title,
-		sess.Repo, sess.Base, sess.WorktreeID, sess.Status, sess.BackendSessionID, sess.LastRunID, sess.CreatedBy, ms(sess.CreatedAt), ms(sess.UpdatedAt), sess.Context, sess.GroupRunID)
+		sess.Repo, sess.Base, sess.WorktreeID, sess.Status, sess.BackendSessionID, sess.LastRunID, sess.CreatedBy, ms(sess.CreatedAt), ms(sess.UpdatedAt), sess.Context, sess.GroupRunID, sess.GroupID)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +43,7 @@ func (s *Store) CreateAgentSession(ctx context.Context, sess *domain.AgentSessio
 func (s *Store) GetAgentSession(ctx context.Context, id string) (*domain.AgentSession, error) {
 	row := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 		(SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
-		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, `+sessionAttention+` FROM agent_sessions WHERE id = ?`, id)
+		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, group_id, `+sessionAttention+` FROM agent_sessions WHERE id = ?`, id)
 	return scanAgentSession(row)
 }
 
@@ -90,7 +90,7 @@ func (s *Store) ListAgentSessions(ctx context.Context, f SessionFilter, p Page) 
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 		(SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
-		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, `+sessionAttention+` FROM agent_sessions WHERE `+
+		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, group_id, `+sessionAttention+` FROM agent_sessions WHERE `+
 		strings.Join(where, " AND ")+order, args...)
 	if err != nil {
 		return nil, "", fmt.Errorf("list agent sessions: %w", err)
@@ -140,7 +140,7 @@ func (s *Store) FindReusableAgentSession(ctx context.Context, workspaceID, taskI
 func (s *Store) FindGroupChat(ctx context.Context, groupRunID string) (*domain.AgentSession, error) {
 	return scanAgentSession(s.db.QueryRowContext(ctx, `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 		(SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
-		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, `+sessionAttention+`
+		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, group_id, `+sessionAttention+`
 		FROM agent_sessions WHERE group_run_id = ? AND status = 'active' ORDER BY created_at_ms DESC LIMIT 1`, groupRunID))
 }
 
@@ -165,8 +165,8 @@ func (s *Store) FindReusableAgentSessionForRepo(ctx context.Context, workspaceID
 func (s *Store) findReusableAgentSession(ctx context.Context, workspaceID, taskID, agentID, repo string, wildcardRepo bool) (*domain.AgentSession, error) {
 	q := `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 (SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
-backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, ` + sessionAttention + `
-FROM agent_sessions WHERE workspace_id = ? AND agent_id = ? AND status = 'active' AND created_by NOT LIKE 'guest:%' AND group_run_id = ''`
+backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, group_id, ` + sessionAttention + `
+FROM agent_sessions WHERE workspace_id = ? AND agent_id = ? AND status = 'active' AND created_by NOT LIKE 'guest:%' AND group_run_id = '' AND group_id = ''`
 	args := []any{workspaceID, agentID}
 	if taskID == "" {
 		q += " AND task_id = ''"
@@ -277,7 +277,7 @@ func scanAgentSession(sc interface{ Scan(...any) error }) (*domain.AgentSession,
 		attention string
 	)
 	err := sc.Scan(&sess.ID, &sess.WorkspaceID, &sess.TaskID, &sess.AgentID, &sess.Backend, &sess.Model, &sess.Reasoning, &sess.Mode, &sess.Title,
-		&sess.Repo, &sess.Base, &sess.WorktreeID, &sess.Status, &last, &sess.BackendSessionID, &sess.LastRunID, &sess.CreatedBy, &created, &updated, &sess.Context, &closed, &sess.GroupRunID, &attention)
+		&sess.Repo, &sess.Base, &sess.WorktreeID, &sess.Status, &last, &sess.BackendSessionID, &sess.LastRunID, &sess.CreatedBy, &created, &updated, &sess.Context, &closed, &sess.GroupRunID, &sess.GroupID, &attention)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -331,4 +331,17 @@ func (s *Store) ArchiveAgentSession(ctx context.Context, id string) (*domain.Age
 		return nil, err
 	}
 	return s.GetAgentSession(ctx, id)
+}
+
+// HandAgentSessionToGroupRun ties a group chat to the task and group run it
+// handed its work to, once: a chat that already handed off is left as it is.
+// note leads the chat's next message.
+func (s *Store) HandAgentSessionToGroupRun(ctx context.Context, id, taskID, groupRunID, note string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET task_id = ?, group_run_id = ?, seed_context = ?, updated_at_ms = ?
+		WHERE id = ? AND group_id != '' AND group_run_id = ''`, taskID, groupRunID, note, ms(time.Now().UTC()), id)
+	if err != nil {
+		return false, fmt.Errorf("hand session to group run: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }

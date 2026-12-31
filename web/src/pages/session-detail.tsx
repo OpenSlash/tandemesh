@@ -11,7 +11,7 @@ import { SessionAsks } from '../components/session-asks'
 import { SessionChanges } from '../components/session-changes'
 import { SideDock, SideToggle } from '../components/side-dock'
 import { statusLabel } from '../components/status'
-import { LeadChatActions, PlanDiscussionBanner } from '../components/task-execution-panel'
+import { HandOffBar, LeadChatActions, PlanDiscussionBanner } from '../components/task-execution-panel'
 import { TerminalPanel } from '../components/terminal-panel'
 import { Button } from '../components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
@@ -287,6 +287,7 @@ function SessionDetail({ id }: { id: string }) {
         />
         {sess?.taskId && <PlanDiscussionBanner taskId={sess.taskId} lastReply={lastReply} />}
         {sess?.groupRunId && <LeadChatActions session={sess} lastReply={lastReply} />}
+        {sess?.groupId && !sess.groupRunId && !closed && <HandOffBar session={sess} lastReply={lastReply} />}
         {!msgData ? (
           <div className="flex flex-1 items-center justify-center text-sm text-muted">{t('common.loading')}</div>
         ) : (
