@@ -72,3 +72,41 @@ func checkEventPayloads(t *testing.T, st *Store, runID string) {
 		t.Errorf("transcript keeps %q, want only the pieces after the last whole message", texts)
 	}
 }
+
+func TestRepeatedInserts(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(context.Background()); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	checkRepeatedInserts(t, st, "one")
+}
+
+// checkRepeatedInserts covers inserts of a row that may exist already, for
+// which SQLite has words that Postgres does not know.
+func checkRepeatedInserts(t *testing.T, st *Store, key string) {
+	t.Helper()
+	ctx := context.Background()
+	for range 2 {
+		if err := st.AddImportItem(ctx, "batch_"+key, "task_"+key, "1"); err != nil {
+			t.Fatalf("import item: %v", err)
+		}
+	}
+	items, err := st.ListImportItems(ctx, "batch_"+key)
+	if err != nil || len(items) != 1 {
+		t.Errorf("import items = %v err=%v, want one", items, err)
+	}
+	for range 2 {
+		if err := st.CreateOAuthNonce(ctx, "nonce_"+key, time.Now().Add(time.Minute)); err != nil {
+			t.Fatalf("nonce: %v", err)
+		}
+	}
+	for i, want := range []bool{true, false} {
+		if ok, err := st.ConsumeOAuthNonce(ctx, "nonce_"+key); err != nil || ok != want {
+			t.Errorf("use %d of the nonce = %v err=%v, want %v", i+1, ok, err, want)
+		}
+	}
+}

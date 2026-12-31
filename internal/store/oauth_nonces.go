@@ -7,8 +7,8 @@ import (
 
 // CreateOAuthNonce stores a one-time OAuth state nonce.
 func (s *Store) CreateOAuthNonce(ctx context.Context, nonce string, expires time.Time) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO oauth_nonces(nonce, expires_at_ms, used)
-		VALUES (?,?,0)`, nonce, ms(expires))
+	_, err := s.db.ExecContext(ctx, `INSERT INTO oauth_nonces(nonce, expires_at_ms, used)
+		VALUES (?,?,0) ON CONFLICT(nonce) DO UPDATE SET expires_at_ms = excluded.expires_at_ms, used = 0`, nonce, ms(expires))
 	return err
 }
 
