@@ -181,6 +181,36 @@ func TestTaskExecutionSaysWhere(t *testing.T) {
 	}
 }
 
+func TestLeadChatIsNotWorkOnTheTask(t *testing.T) {
+	st, ctx := testStore(t), context.Background()
+	work := domain.WorkRef{Provider: "github", Instance: "a/b", Type: "issue", ID: "1"}
+	task, err := st.EnsureTask(ctx, work, domain.Snapshot{Title: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat, err := st.CreateAgentSession(ctx, &domain.AgentSession{WorkspaceID: "ws_default", TaskID: task.ID, AgentID: "lead", GroupRunID: "grun_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().UTC()
+	for _, r := range []*domain.Run{
+		{ID: "work", TaskID: task.ID, AgentID: "member", Work: work, Status: domain.RunSucceeded, CreatedAt: start},
+		{ID: "asked", TaskID: task.ID, AgentID: "lead", SessionID: chat.ID, Role: "chat", Work: work, Status: domain.RunFailed, CreatedAt: start.Add(time.Second)},
+		{ID: "asking", TaskID: task.ID, AgentID: "lead", SessionID: chat.ID, Role: "chat", Work: work, Status: domain.RunRunning, CreatedAt: start.Add(2 * time.Second)},
+	} {
+		if err := st.CreateRun(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tasks, err := st.ListTasks(ctx, TaskFilter{})
+	if err != nil || len(tasks) != 1 || tasks[0].Execution == nil {
+		t.Fatalf("tasks %v, %v", tasks, err)
+	}
+	if e := tasks[0].Execution; e.State != domain.ExecutionToReview || e.RunID != "work" {
+		t.Fatalf("execution = %+v, want the member's run to review", e)
+	}
+}
+
 func TestClosedTaskLeavesTheInbox(t *testing.T) {
 	st, ctx := testStore(t), context.Background()
 	task, err := st.EnsureTask(ctx, domain.WorkRef{Provider: "github", Instance: "a/b", Type: "issue", ID: "1"}, domain.Snapshot{Title: "x"})
