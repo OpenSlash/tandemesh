@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 
@@ -106,29 +107,40 @@ func (s *Server) discussGroupPlan(w http.ResponseWriter, r *http.Request) {
 }
 
 // leadChatUpdate is what changed in the chat's group run since its last
-// message, to lead the next one; empty when nothing did.
+// message, to lead the next one; empty when nothing did. A failed lookup
+// leaves the update out rather than the person's message: the lead can still
+// answer from what it was told before.
 func (s *Server) leadChatUpdate(ctx context.Context, sess *domain.AgentSession) string {
-	if sess.GroupRunID == "" || sess.Context != "" {
+	if sess.GroupRunID == "" {
 		return ""
 	}
-	since, err := s.store.LastSessionRunAt(ctx, sess.ID)
-	if err != nil || since.IsZero() {
+	// The seed, not sent yet, was read when the chat opened.
+	since := sess.CreatedAt
+	if sess.Context == "" {
+		last, err := s.store.LastSessionRunAt(ctx, sess.ID)
+		if err != nil {
+			s.log.Warn("lead chat update", "session", sess.ID, "err", err)
+			return ""
+		}
+		since = last
+	}
+	if since.IsZero() {
 		return ""
 	}
 	gr, err := s.store.GetGroupRun(ctx, sess.GroupRunID)
 	if err != nil || gr == nil {
+		s.log.Warn("lead chat update", "session", sess.ID, "groupRun", sess.GroupRunID, "err", err)
 		return ""
 	}
 	t, err := s.runTeam(ctx, gr)
-	if err != nil {
-		return ""
+	if err == nil {
+		var state string
+		if state, err = s.groupRunState(ctx, gr, t, since); err == nil {
+			return state
+		}
 	}
-	state, err := s.groupRunState(ctx, gr, t, since)
-	if err != nil {
-		s.log.Warn("lead chat update", "session", sess.ID, "err", err)
-		return ""
-	}
-	return state
+	s.log.Warn("lead chat update", "session", sess.ID, "err", err)
+	return ""
 }
 
 // groupRunState tells the lead where its group run stands: its status, the
@@ -163,7 +175,11 @@ func (s *Server) groupRunState(ctx context.Context, gr *domain.GroupRun, t *team
 		}
 		if out := strings.TrimSpace(s.agentOutput(ctx, run.ID)); out != "" {
 			if len(out) > stepOutputLimit {
-				out = "…" + out[len(out)-stepOutputLimit:]
+				cut := len(out) - stepOutputLimit
+				for cut < len(out) && !utf8.RuneStart(out[cut]) {
+					cut++
+				}
+				out = "…" + out[cut:]
 			}
 			b.WriteString(out + "\n")
 		}
@@ -184,7 +200,8 @@ func (s *Server) groupRunState(ctx context.Context, gr *domain.GroupRun, t *team
 	if gate != nil && (!update || gate.CreatedAt.After(since)) {
 		head.WriteString("\nYour plan, waiting for the person's decision:\n" + gate.Question + "\n")
 	}
-	if !update {
+	// A note or feedback given since comes along with the change it made to the run.
+	if !update || gr.UpdatedAt.After(since) {
 		if gr.ApprovalNote != "" {
 			head.WriteString("\nThe person approved the plan with this note:\n" + gr.ApprovalNote + "\n")
 		}
@@ -205,7 +222,7 @@ func (s *Server) groupRunState(ctx context.Context, gr *domain.GroupRun, t *team
 	}
 	var out strings.Builder
 	if update {
-		out.WriteString("Since your last answer:\n")
+		out.WriteString("Since then, in the group run:\n")
 	} else {
 		out.WriteString("The group run so far:\n")
 	}

@@ -967,21 +967,44 @@ func TestChatWithTheLeadFollowsTheRun(t *testing.T) {
 		got, _ := st.GetRun(ctx, run.ID)
 		return got.Prompt
 	}
-	if first := send("Why tenant?"); strings.Contains(first, "Since your last answer") {
+	if first := send("Why tenant?"); strings.Contains(first, "Since then, in the group run") {
 		t.Fatalf("first message carries an update: %q", first)
 	}
 	time.Sleep(5 * time.Millisecond)
 	finishRun(t, st, working.Assignments[0].RunID, domain.RunSucceeded, "Patched the key and added a test.")
 	second := send("Is it done?")
-	if !strings.Contains(second, "Since your last answer") || !strings.Contains(second, "Patched the key and added a test.") ||
+	if !strings.Contains(second, "Since then, in the group run") || !strings.Contains(second, "Patched the key and added a test.") ||
 		!strings.HasSuffix(second, "Is it done?") {
 		t.Fatalf("second message = %q", second)
 	}
 	if strings.Contains(second, "Key the cache by tenant.") {
 		t.Fatalf("update repeats the plan: %q", second)
 	}
-	if third := send("Thanks."); strings.Contains(third, "Since your last answer") {
+	if third := send("Thanks."); strings.Contains(third, "Since then, in the group run") {
 		t.Fatalf("nothing changed but the message carries an update: %q", third)
+	}
+}
+
+// Work that ends after the chat opens but before its first message is not
+// in the seed, so the first message brings it.
+func TestLeadChatSeesWorkDoneBeforeItsFirstMessage(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "607")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "Trim the input.\n```json\n"+`{"kind": "bug", "assignments": [{"agentId": "codex", "task": "trim"}]}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+	working, _ := st.GetGroupRun(ctx, gr.ID)
+
+	sess := postJSON[domain.AgentSession](t, ts.URL+"/api/v1/group-runs/"+gr.ID+"/discuss", map[string]any{})
+	time.Sleep(5 * time.Millisecond)
+	finishRun(t, st, working.Assignments[0].RunID, domain.RunSucceeded, "Trimmed both ends.")
+	run := postJSON[domain.Run](t, ts.URL+"/api/v1/sessions/"+sess.ID+"/runs", map[string]any{"prompt": "How is it going?"})
+	got, _ := st.GetRun(ctx, run.ID)
+	if !strings.Contains(got.Prompt, "The group run so far") || !strings.Contains(got.Prompt, "Trimmed both ends.") ||
+		!strings.HasSuffix(got.Prompt, "How is it going?") {
+		t.Fatalf("first message = %q", got.Prompt)
 	}
 }
 

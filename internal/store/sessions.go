@@ -147,7 +147,7 @@ func (s *Store) FindGroupChat(ctx context.Context, groupRunID string) (*domain.A
 // LastSessionRunAt is when the session's latest message was sent, or zero.
 func (s *Store) LastSessionRunAt(ctx context.Context, sessionID string) (time.Time, error) {
 	var at sql.NullInt64
-	if err := s.db.QueryRowContext(ctx, `SELECT MAX(created_at_ms) FROM runs WHERE session_id = ?`, sessionID).Scan(&at); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT MAX(created_at_ms) FROM runs WHERE session_id = ? AND NOT (status = 'cancelled' AND started_at_ms IS NULL)`, sessionID).Scan(&at); err != nil {
 		return time.Time{}, err
 	}
 	if !at.Valid {
