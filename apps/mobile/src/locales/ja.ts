@@ -562,6 +562,7 @@ const ja: Messages = {
   'task.openRun': '実行を開く',
   'task.startedBy': '{who} が開始',
   'task.steps': 'ステップ：ツール呼び出し {count} 回',
+  'task.chatLead': 'リーダーと話す',
   'task.teamNotes': 'タスクメモ',
   'task.teamNotesHint': 'ローカルの指示です。次回の Agent 実行時にプロンプトへ追加され、ソースには書き戻されません。',
   'task.zoneTask': 'タスク',

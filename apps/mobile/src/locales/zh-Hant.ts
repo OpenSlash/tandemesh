@@ -562,6 +562,7 @@ const zhHant: Messages = {
   'task.openRun': '檢視執行',
   'task.startedBy': '{who} 啟動',
   'task.steps': '過程：{count} 次操作',
+  'task.chatLead': '與組長對話',
   'task.teamNotes': '任務備註',
   'task.teamNotesHint': '本機指令，會在下一次 Agent 執行時追加到提示詞，不會寫回來源。',
   'task.zoneTask': '任務',

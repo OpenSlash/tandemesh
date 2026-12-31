@@ -9,9 +9,8 @@ import { useI18n } from '../lib/i18n'
 import { errorMessage } from '../lib/errors'
 import { isLocalHost } from '../lib/hosts'
 import { cn } from '../lib/utils'
-import { transcriptEntries, type TranscriptEntry } from '../lib/transcript'
-import { ConversationScroll } from './conversation-scroll'
-import { TranscriptBlocks } from './transcript'
+import { sessionChat } from '../lib/transcript'
+import { LiveThread } from './live-thread'
 import { Composer } from './composer'
 import { sayInSession, takesMessages } from '../lib/run'
 import { MachineSelect, RuntimeSelect } from './host-select'
@@ -343,9 +342,8 @@ export function AssistantChat({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ConversationScroll key={session?.id ?? ''} className="px-3 py-3" sent={items.findLast((item) => item.role === 'user')?.id}>
-        {items.length === 0 && !running && (
-          <div className="space-y-2 pt-6 text-sm text-muted">
+      {items.length === 0 && !running ? (
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pt-6 text-sm text-muted">
             <p>{t('assistant.empty')}</p>
             {['assistant.example1', 'assistant.example2', 'assistant.example3'].map((key) => (
               <button
@@ -358,14 +356,14 @@ export function AssistantChat({
               </button>
             ))}
           </div>
-        )}
-        {items.length > 0 && <TranscriptBlocks messages={items} agentId={agent.id} agentName={agent.name} busy={running} />}
-        {running && (
-          <div className="mt-3 flex items-center gap-1.5 text-xs text-muted">
-            <Loader2 className="h-3 w-3 animate-spin" /> {waiting ? waitText(t, waiting) : t('assistant.working')}
-          </div>
-        )}
-      </ConversationScroll>
+      ) : (
+        <LiveThread key={session?.id ?? ''} messages={items} busy={running} empty={t('assistant.empty')} />
+      )}
+      {running && (
+        <div className="flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-xs text-muted">
+          <Loader2 className="h-3 w-3 animate-spin" /> {waiting ? waitText(t, waiting) : t('assistant.working')}
+        </div>
+      )}
       <div className="shrink-0 border-t border-line p-2">
         {(send.error ?? setModel.error) && <p className="px-1 pb-1 text-xs text-err">{errorMessage(send.error ?? setModel.error)}</p>}
         <Composer
@@ -395,6 +393,6 @@ export function AssistantChat({
 }
 
 /** The assistant's run messages without the run's own bookkeeping. */
-function transcriptOf(messages: SessionMessage[]): TranscriptEntry[] {
-  return transcriptEntries(messages).filter((entry) => entry.kind !== 'status' && entry.text.trim())
+function transcriptOf(messages: SessionMessage[]) {
+  return sessionChat(messages).filter((entry) => entry.text.trim())
 }

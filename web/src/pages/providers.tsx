@@ -476,7 +476,7 @@ export default function ProvidersPage() {
                   <div key={p.id} className="rounded-lg border border-line bg-panel/40 p-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <ProviderIcon id={p.id} className="h-3.5 w-3.5 text-accent2" />
+                        <ProviderIcon id={p.id} className="h-3.5 w-3.5" />
                         <span className="text-base font-medium">{p.name}</span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -520,10 +520,7 @@ export default function ProvidersPage() {
                       {p.capabilities.map((c) => (
                         <span
                           key={c}
-                          className={cn(
-                            'rounded px-1.5 py-0.5 text-xs',
-                            'bg-accent2/10 text-accent2',
-                          )}
+                          className="rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted"
                         >
                           {t(`providers.capability.${c}`)}
                         </span>

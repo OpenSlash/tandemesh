@@ -77,6 +77,9 @@ func TestTaskPromptsTellHowToReportTheOutcome(t *testing.T) {
 	if got := PromptForRun(ctx, st, &domain.Run{ID: "run_2", Prompt: "hello"}); got != "hello" {
 		t.Fatalf("chat prompt = %q", got)
 	}
+	if got := PromptForRun(ctx, st, &domain.Run{ID: "run_3", TaskID: "task_1", Role: "chat", Prompt: "why?"}); got != "why?" {
+		t.Fatalf("task chat prompt = %q", got)
+	}
 }
 
 // A finished attempt overwrites the run's model with the one it reported,

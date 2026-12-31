@@ -1382,6 +1382,12 @@ type RunWait struct {
 	Runtime string `json:"runtime,omitempty"`
 }
 
+// WorksOnTask reports whether the run does its task's work, as opposed to
+// answering a chat about the task. Only such a run says what came of it.
+func (r *Run) WorksOnTask() bool {
+	return r.TaskID != "" && r.Role != "chat"
+}
+
 // AgentSession is a persistent conversation with an agent across runs.
 type AgentSession struct {
 	ID               string     `json:"id"`
@@ -1409,6 +1415,9 @@ type AgentSession struct {
 	UpdatedAt  time.Time  `json:"updatedAt"`
 	ClosedAt   *time.Time `json:"closedAt,omitempty"`
 	Context    string     `json:"-"`
+	// GroupRunID ties a chat with a group's lead to the group run it is
+	// about. Such a chat is never reused for the lead's own task runs.
+	GroupRunID string `json:"groupRunId,omitempty"`
 }
 
 // SessionMessage is one durable message in an agent conversation.

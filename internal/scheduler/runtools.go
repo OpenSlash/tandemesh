@@ -162,7 +162,7 @@ const outcomeNote = "\n\nBefore you finish, call the report_outcome tool of the 
 // reportsOutcome reports whether the run says what came of its task: a
 // task run outside a group, whose flow decides that for its members.
 func reportsOutcome(ctx context.Context, st *store.Store, run *domain.Run) bool {
-	if run.TaskID == "" {
+	if !run.WorksOnTask() {
 		return false
 	}
 	groups, err := st.ListGroupRuns(ctx, run.TaskID, domain.GroupRunRunning)

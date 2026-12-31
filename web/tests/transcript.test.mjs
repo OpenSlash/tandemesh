@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { groupSteps, planSteps, readPlan, transcriptEntries } from '../src/lib/transcript.ts'
+import { lastReply, planSteps, readPlan, sessionChat } from '../src/lib/transcript.ts'
 
 let n = 0
 const message = (kind, text, extra = {}) => ({
@@ -8,7 +8,7 @@ const message = (kind, text, extra = {}) => ({
 })
 
 test('results of parallel calls land on the call they answer', () => {
-  const entries = transcriptEntries([
+  const entries = sessionChat([
     message('tool', 'slow', { toolCallId: 'a' }),
     message('tool', 'fast', { toolCallId: 'b' }),
     message('result', 'completed: 2', { toolCallId: 'b' }),
@@ -23,7 +23,7 @@ test('results of parallel calls land on the call they answer', () => {
 })
 
 test('the same call id in another run is another call', () => {
-  const entries = transcriptEntries([
+  const entries = sessionChat([
     message('tool', 'one', { toolCallId: 'a' }),
     message('tool', 'two', { toolCallId: 'a', runId: 'r2' }),
     message('result', 'completed', { toolCallId: 'a' }),
@@ -32,7 +32,7 @@ test('the same call id in another run is another call', () => {
 })
 
 test('results without an id go to the call before them', () => {
-  const entries = transcriptEntries([
+  const entries = sessionChat([
     message('tool', 'ls'),
     message('result', 'in_progress: a.go'),
     message('result', 'completed'),
@@ -40,24 +40,44 @@ test('results without an id go to the call before them', () => {
     message('result', 'completed'),
     message('result', 'completed: lost'),
   ])
-  assert.deepEqual(entries.map((e) => e.kind), ['tool', 'message.chunk', 'result'])
+  assert.deepEqual(entries.map((e) => [e.role, e.kind]), [['assistant', 'tool'], ['assistant', 'text'], ['system', 'text']])
   assert.deepEqual(entries[0].result, { status: 'completed', output: 'a.go' })
 })
 
-test('streamed pieces join and a repeated message is dropped', () => {
+test('streamed pieces join, a repeated message is dropped, and status stays out', () => {
   const first = message('message.chunk', 'Hel')
-  const entries = transcriptEntries([first, first, message('message.chunk', 'lo'), message('thought', 'hm')])
-  assert.deepEqual(entries.map((e) => [e.kind, e.text]), [['message.chunk', 'Hello'], ['thinking', 'hm']])
+  const entries = sessionChat([first, first, message('message.chunk', 'lo'), message('thought', 'hm'), message('status', 'running', { role: 'system' })])
+  assert.deepEqual(entries.map((e) => [e.kind, e.text]), [['text', 'Hello'], ['thinking', 'hm']])
+})
+
+test('a stored message keeps its row id when older pages load above it', () => {
+  const asked = message('text', 'fix it', { role: 'user' })
+  const before = sessionChat([asked])
+  const after = sessionChat([message('text', 'older', { role: 'user' }), asked])
+  assert.equal(after[1].id, before[0].id)
+  assert.equal(after[1].key, asked.id)
 })
 
 test('a later plan replaces the earlier one of its run', () => {
-  const entries = transcriptEntries([
+  const entries = sessionChat([
     message('plan', '- [ ] Read'),
     message('message.chunk', 'reading'),
     message('plan', '- [x] Read\n- [-] Fix'),
     message('plan', '- [ ] Other', { runId: 'r2' }),
   ])
   assert.deepEqual(entries.map((e) => e.text), ['- [x] Read\n- [-] Fix', 'reading', '- [ ] Other'])
+})
+
+test('the last reply is what the agent said after its last step', () => {
+  const entries = sessionChat([
+    message('text', 'go', { role: 'user' }),
+    message('message.chunk', 'Looking.'),
+    message('tool', 'ls'),
+    message('message.chunk', 'Done, '),
+    message('message.chunk', 'all green.'),
+  ])
+  assert.equal(lastReply(entries), 'Done, all green.')
+  assert.equal(lastReply(sessionChat([message('text', 'hi', { role: 'user' })])), undefined)
 })
 
 test('plans read as steps, other text does not', () => {
@@ -67,13 +87,4 @@ test('plans read as steps, other text does not', () => {
   assert.equal(readPlan('## Plan\n- [ ] Read'), null)
   assert.deepEqual(planSteps({ steps: [{ text: 'Fix', status: 'in_progress' }, { text: ' ' }] }), [{ text: 'Fix', status: 'started' }])
   assert.deepEqual(planSteps({}), [])
-})
-
-test('three tool calls in a row fold with the thoughts between them', () => {
-  const entry = (kind, text = kind) => ({ id: text, role: 'assistant', kind, text })
-  const activity = (kind) => entry('activity', JSON.stringify({ id: 'a', revision: 1, source: 'acp', kind, title: 'ls', status: 'started' }))
-  const shape = (entries) => groupSteps(entries).map((item) => (Array.isArray(item) ? item.length : item.kind))
-  assert.deepEqual(shape([entry('tool'), entry('thinking'), entry('tool'), entry('tool'), entry('message.chunk'), entry('tool')]), [4, 'message.chunk', 'tool'])
-  assert.deepEqual(shape([entry('tool'), entry('tool'), entry('thinking')]), ['tool', 'tool', 'thinking'])
-  assert.deepEqual(shape([activity('tool'), activity('test'), activity('tool'), activity('plan')]), [3, 'activity'])
 })

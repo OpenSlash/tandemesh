@@ -5,6 +5,7 @@ import {
   TandemeshClient,
   type Agent,
   type Group,
+  type GroupRun,
   type Run,
   type Task,
   type TaskCommit,
@@ -62,6 +63,8 @@ export function TaskDetailScreen() {
   const [pullRequests, setPullRequests] = useState<TaskPullRequest[]>([])
   const [commits, setCommits] = useState<TaskCommit[]>([])
   const [notes, setNotes] = useState<TaskNote[]>([])
+  const [groupRun, setGroupRun] = useState<GroupRun | null>(null)
+  const [openingChat, setOpeningChat] = useState(false)
   const [noteBody, setNoteBody] = useState('')
   const [order, setOrder] = useState<ActivityOrder>('asc')
   const [refreshKey, setRefreshKey] = useState(0)
@@ -72,6 +75,19 @@ export function TaskDetailScreen() {
   const [loading, setLoading] = useState(true)
 
   const { offline, reconnects } = useConnectivity()
+
+  // The lead answers about its group's run; the chat opens like any other.
+  const chatWithLead = async (groupRunId: string) => {
+    setOpeningChat(true)
+    try {
+      const session = await client.chatWithLead(groupRunId)
+      router.navigate('SessionDetail', { id: session.id })
+    } catch (nextError) {
+      setError(userFacingError(nextError, t))
+    } finally {
+      setOpeningChat(false)
+    }
+  }
 
   const reloadTask = useCallback(async (from = client) => {
     const detail = await from.task(id)
@@ -88,10 +104,11 @@ export function TaskDetailScreen() {
       if (from === client) client.markTaskRead(id).catch(() => {})
       // Everything beside the task itself is extra: a plane without one part still shows the rest.
       const workspace = current.workspaceId ?? ''
-      const [prs, taskCommits, taskNotes, agentList, groupList, who] = await Promise.all([
+      const [prs, taskCommits, taskNotes, groupRuns, agentList, groupList, who] = await Promise.all([
         from.taskPullRequests(id).catch(() => ({ items: [] as TaskPullRequest[] })),
         from.taskCommits(id).catch(() => ({ items: [] as TaskCommit[] })),
         from.taskNotes(id).catch(() => ({ items: [] as TaskNote[] })),
+        from.taskGroupRuns(id).catch(() => ({ items: [] as GroupRun[] })),
         workspace ? from.agents(workspace).catch(() => ({ items: [] as Agent[] })) : { items: [] as Agent[] },
         workspace ? from.groups(workspace).catch(() => ({ items: [] as Group[] })) : { items: [] as Group[] },
         from.me().catch(() => ({ name: '', role: '' })),
@@ -100,6 +117,7 @@ export function TaskDetailScreen() {
       setPullRequests(prs.items ?? [])
       setCommits(taskCommits.items ?? [])
       setNotes(taskNotes.items ?? [])
+      setGroupRun(groupRuns.items?.[0] ?? null)
       setAgents(agentList.items ?? [])
       setGroups(groupList.items ?? [])
       setMe(who.name)
@@ -123,10 +141,14 @@ export function TaskDetailScreen() {
   }, [client, id, reloadTask, t, reconnects])
 
   // Runs come and go while agents work; the activity polls its own story.
+  // A group run started elsewhere moves the lead chat to it.
   useEffect(() => {
-    const timer = setInterval(() => void reloadTask().catch(() => {}), 5000)
+    const timer = setInterval(() => {
+      void reloadTask().catch(() => {})
+      void client.taskGroupRuns(id).then((groupRuns) => setGroupRun(groupRuns.items?.[0] ?? null), () => {})
+    }, 5000)
     return () => clearInterval(timer)
-  }, [reloadTask])
+  }, [reloadTask, client, id])
 
   const changed = () => {
     setRefreshKey((key) => key + 1)
@@ -277,6 +299,11 @@ export function TaskDetailScreen() {
 
         <Card title={t('meta.assignee')} spaced>
           <AssigneePanel task={task} me={me} agents={agents} groups={groups} onChanged={changed} />
+          {groupRun ? (
+            <Button online size="sm" disabled={openingChat} onPress={() => void chatWithLead(groupRun.id)}>
+              <Text>{t('task.chatLead')}</Text>
+            </Button>
+          ) : null}
         </Card>
 
         <Card title={t('task.teamNotes')}>

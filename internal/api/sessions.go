@@ -291,6 +291,9 @@ func (s *Server) startSessionRun(ctx context.Context, sess *domain.AgentSession,
 	}
 	id := "run_" + ulid.Make().String()
 	prompt := req.Prompt
+	if update := s.leadChatUpdate(ctx, sess); update != "" {
+		prompt = update + "\n\nThe person asks:\n" + prompt
+	}
 	if sess.Context != "" {
 		prompt = sess.Context + "\n\n" + prompt
 	}

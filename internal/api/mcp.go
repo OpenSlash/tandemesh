@@ -40,7 +40,7 @@ func (s *Server) serveRunMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var tools []mcp.Tool
-	if run != nil && run.TaskID != "" && !s.groupMemberRun(r.Context(), run) {
+	if run != nil && run.WorksOnTask() && !s.groupMemberRun(r.Context(), run) {
 		tools = mcp.RunTools(claims.RunID)
 	}
 	if claims.Docs {

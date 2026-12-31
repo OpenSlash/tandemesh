@@ -1,8 +1,9 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, GitPullRequest, Loader2, Square } from 'lucide-react'
+import { Check, GitPullRequest, Loader2, MessagesSquare, Square } from 'lucide-react'
 import { api, type Group, type GroupRun } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { errorMessage } from '../lib/errors'
 import { Button } from './ui/button'
 import { GroupFlowGraph } from './group-flow-graph'
 import { useAgentName } from '../lib/agent-label'
@@ -34,6 +35,11 @@ export function GroupRunCard({ taskId, groups }: { taskId: string; groups: Group
     mutationFn: () => api.cancelGroupRun(run!.id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['task-group-runs', taskId] }),
   })
+  const navigate = useNavigate()
+  const chat = useMutation({
+    mutationFn: () => api.discussGroupPlan(run!.id),
+    onSuccess: (session) => navigate(`/sessions/${session.id}`),
+  })
   if (!run) return null
   const group = groups.find((g) => g.id === run.groupId)?.name ?? run.groupId
   const steps = stepsOf(run)
@@ -49,11 +55,16 @@ export function GroupRunCard({ taskId, groups }: { taskId: string; groups: Group
           {t(`groupRun.status.${run.status}`)}
           {run.round > 0 && ` · ${t('groupRun.round', { round: run.round + 1 })}`}
         </span>
-        {running && (
-          <Button size="sm" variant="ghost" className="ml-auto" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
-            <Square className="h-3 w-3" /> {t('groupRun.cancel')}
+        <span className="ml-auto flex items-center gap-1">
+          <Button size="sm" variant="ghost" disabled={chat.isPending} title={t('groupRun.chatLeadHint')} onClick={() => chat.mutate()}>
+            <MessagesSquare className="h-3 w-3" /> {t('groupRun.chatLead')}
           </Button>
-        )}
+          {running && (
+            <Button size="sm" variant="ghost" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+              <Square className="h-3 w-3" /> {t('groupRun.cancel')}
+            </Button>
+          )}
+        </span>
       </header>
       {run.spec ? (
         <div className="px-3 pt-2.5">
@@ -103,6 +114,7 @@ export function GroupRunCard({ taskId, groups }: { taskId: string; groups: Group
       </ul>
       {run.sequential && <p className="px-3 pb-2 text-xs text-muted">{t('groupRun.sequential')}</p>}
       {run.error && <p className="px-3 pb-2.5 text-sm text-err">{run.error}</p>}
+      {chat.error && <p className="px-3 pb-2.5 text-sm text-err">{errorMessage(chat.error)}</p>}
       {run.pullRequest && (
         <a
           href={run.pullRequest}

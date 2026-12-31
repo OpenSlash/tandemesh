@@ -142,6 +142,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE agent_sessions ADD COLUMN model TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE agent_sessions ADD COLUMN reasoning TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE agent_sessions ADD COLUMN seed_context TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE agent_sessions ADD COLUMN group_run_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE agent_sessions ADD COLUMN created_by TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE agent_questions ADD COLUMN expires_at_ms INTEGER`,
 		`ALTER TABLE runs ADD COLUMN input_tokens INTEGER NOT NULL DEFAULT 0`,

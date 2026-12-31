@@ -134,7 +134,7 @@ export function AppTopbar({
 
   return (
     <div
-      className="relative z-50 hidden h-11 w-full shrink-0 select-none items-center border-b border-line bg-side md:flex"
+      className="relative z-50 hidden h-11 w-full shrink-0 select-none items-center bg-side md:flex"
       style={desktop ? drag : undefined}
     >
       <Brand nativeControls={nativeControls}>

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MessagesSquare, ShieldAlert } from 'lucide-react'
-import { api, type DecisionGate } from '../lib/api'
+import { MessagesSquare, ShieldAlert, Users } from 'lucide-react'
+import { api, type AgentSession, type DecisionGate } from '../lib/api'
+import { errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { Markdown } from './markdown'
 import { cn } from '../lib/utils'
@@ -123,7 +124,7 @@ export function PlanDiscussionBanner({ taskId, lastReply }: { taskId: string; la
   if (!waiting) return null
   const back = (draft?: string) => navigate(`/tasks/${taskId}#decision`, { state: draft ? { decisionDraft: draft } : undefined })
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-warn/40 bg-warn/5 px-2 py-1.5 text-sm">
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-warn/40 bg-warn/5 px-3 py-1.5 text-sm">
       <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-warn" />
       <span className="text-warn">{t('session.planWaiting')}</span>
       <span className="ml-auto flex items-center gap-3">
@@ -136,6 +137,75 @@ export function PlanDiscussionBanner({ taskId, lastReply }: { taskId: string; la
           {t('session.backToDecide')}
         </button>
       </span>
+    </div>
+  )
+}
+
+/**
+ * LeadChatActions carries what the lead said back into its group run when no
+ * plan waits: a team note the members read in their next step while the run
+ * works, or a new run of the group once it has ended. The text can be edited
+ * first.
+ */
+export function LeadChatActions({ session, lastReply }: { session: AgentSession; lastReply?: string }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const taskId = session.taskId ?? ''
+  const [draft, setDraft] = useState<string | null>(null)
+  const [added, setAdded] = useState(false)
+  const { data } = useQuery({
+    queryKey: ['task-group-runs', taskId],
+    queryFn: () => api.taskGroupRuns(taskId),
+    enabled: !!taskId && !!session.groupRunId,
+    refetchInterval: 5000,
+  })
+  const run = data?.items.find((gr) => gr.id === session.groupRunId)
+  const working = run?.status === 'running'
+  const act = useMutation({
+    mutationFn: async (text: string) => {
+      if (!run) return
+      if (working) await api.addTaskNote(taskId, text.trim())
+      else await api.startGroupRun(taskId, { groupId: run.groupId, repo: run.repo, prompt: text.trim() })
+    },
+    onSuccess: (_, text) => {
+      // What was typed while it was sent is not what was sent: keep it.
+      setDraft((current) => (current === text ? null : current))
+      void qc.invalidateQueries({ queryKey: ['task-group-runs', taskId] })
+      if (working) setAdded(true)
+      else navigate(`/tasks/${taskId}`)
+    },
+  })
+  // While a plan waits, PlanDiscussionBanner takes the reply to the decision.
+  if (!run || (working && run.gateId)) return null
+  return (
+    <div className="shrink-0 border-b border-line bg-panel/40 px-3 py-1.5 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Users className="h-3.5 w-3.5 shrink-0 text-muted" />
+        <span className="text-muted">{working ? t('session.leadWorking') : t('session.leadEnded', { status: t(`groupRun.status.${run.status}`) })}</span>
+        {added && working && <span className="text-muted">· {t('session.noteAdded')}</span>}
+        {lastReply && draft === null && (
+          <button
+            className="ml-auto text-accent2 hover:underline"
+            title={working ? t('session.addAsNoteHint') : t('session.startAgainHint')}
+            onClick={() => setDraft(lastReply)}
+          >
+            {working ? t('session.addAsNote') : t('session.startAgain')}
+          </button>
+        )}
+      </div>
+      {draft !== null && (
+        <div className="mt-2 space-y-2">
+          <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={5} />
+          {act.error && <p className="text-sm text-err">{errorMessage(act.error)}</p>}
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>{t('common.cancel')}</Button>
+            <Button size="sm" disabled={!draft.trim() || act.isPending} onClick={() => act.mutate(draft)}>
+              {working ? t('session.addNote') : t('session.startAgainConfirm')}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

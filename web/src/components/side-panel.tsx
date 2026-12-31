@@ -10,12 +10,14 @@ import { ResizeHandle } from './ui/resize-handle'
  * choice shows beside the list, or in its place when the panel is too
  * narrow for both.
  */
-export function SidePanel({ title, subtitle, hideLabel, onRefresh, onHide, list, detail }: {
+export function SidePanel({ title, subtitle, hideLabel, onRefresh, onHide, actions, list, detail }: {
   title: string
   subtitle: string
   hideLabel: string
   onRefresh: () => void
   onHide: () => void
+  /** What else can be done with what the panel shows, before refresh. */
+  actions?: ReactNode
   list: ReactNode
   /** Starts with a DetailHeader, which leads back to the list. */
   detail?: ReactNode
@@ -35,6 +37,7 @@ export function SidePanel({ title, subtitle, hideLabel, onRefresh, onHide, list,
           <div className="text-base font-medium">{title}</div>
           <div className="truncate font-mono text-xs text-muted" title={subtitle}>{subtitle}</div>
         </div>
+        {actions}
         <Button size="sm" variant="ghost" title={t('files.refresh')} aria-label={t('files.refresh')} onClick={onRefresh}>
           <RefreshCw className="h-3.5 w-3.5" />
         </Button>

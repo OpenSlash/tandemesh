@@ -29,10 +29,10 @@ func (s *Store) CreateAgentSession(ctx context.Context, sess *domain.AgentSessio
 	}
 	sess.UpdatedAt = now
 	_, err := s.db.ExecContext(ctx, `INSERT INTO agent_sessions
-		(id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status, backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		(id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status, backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, group_run_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		sess.ID, sess.WorkspaceID, sess.TaskID, sess.AgentID, sess.Backend, sess.Model, sess.Reasoning, sess.Mode, sess.Title,
-		sess.Repo, sess.Base, sess.WorktreeID, sess.Status, sess.BackendSessionID, sess.LastRunID, sess.CreatedBy, ms(sess.CreatedAt), ms(sess.UpdatedAt), sess.Context)
+		sess.Repo, sess.Base, sess.WorktreeID, sess.Status, sess.BackendSessionID, sess.LastRunID, sess.CreatedBy, ms(sess.CreatedAt), ms(sess.UpdatedAt), sess.Context, sess.GroupRunID)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +43,7 @@ func (s *Store) CreateAgentSession(ctx context.Context, sess *domain.AgentSessio
 func (s *Store) GetAgentSession(ctx context.Context, id string) (*domain.AgentSession, error) {
 	row := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 		(SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
-		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, `+sessionAttention+` FROM agent_sessions WHERE id = ?`, id)
+		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, `+sessionAttention+` FROM agent_sessions WHERE id = ?`, id)
 	return scanAgentSession(row)
 }
 
@@ -90,7 +90,7 @@ func (s *Store) ListAgentSessions(ctx context.Context, f SessionFilter, p Page) 
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 		(SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
-		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, `+sessionAttention+` FROM agent_sessions WHERE `+
+		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, `+sessionAttention+` FROM agent_sessions WHERE `+
 		strings.Join(where, " AND ")+order, args...)
 	if err != nil {
 		return nil, "", fmt.Errorf("list agent sessions: %w", err)
@@ -135,6 +135,27 @@ func (s *Store) FindReusableAgentSession(ctx context.Context, workspaceID, taskI
 	return s.findReusableAgentSession(ctx, workspaceID, taskID, agentID, "", true)
 }
 
+// FindGroupChat returns the open chat with a group's lead about one group
+// run, or nil.
+func (s *Store) FindGroupChat(ctx context.Context, groupRunID string) (*domain.AgentSession, error) {
+	return scanAgentSession(s.db.QueryRowContext(ctx, `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
+		(SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
+		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, `+sessionAttention+`
+		FROM agent_sessions WHERE group_run_id = ? AND status = 'active' ORDER BY created_at_ms DESC LIMIT 1`, groupRunID))
+}
+
+// LastSessionRunAt is when the session's latest message was sent, or zero.
+func (s *Store) LastSessionRunAt(ctx context.Context, sessionID string) (time.Time, error) {
+	var at sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, `SELECT MAX(created_at_ms) FROM runs WHERE session_id = ? AND NOT (status = 'cancelled' AND started_at_ms IS NULL)`, sessionID).Scan(&at); err != nil {
+		return time.Time{}, err
+	}
+	if !at.Valid {
+		return time.Time{}, nil
+	}
+	return fromMS(at.Int64), nil
+}
+
 // FindReusableAgentSessionForRepo scopes agent-level session reuse to one
 // repository so a shared session never reuses another repository's checkout.
 func (s *Store) FindReusableAgentSessionForRepo(ctx context.Context, workspaceID, taskID, agentID, repo string) (*domain.AgentSession, error) {
@@ -144,8 +165,8 @@ func (s *Store) FindReusableAgentSessionForRepo(ctx context.Context, workspaceID
 func (s *Store) findReusableAgentSession(ctx context.Context, workspaceID, taskID, agentID, repo string, wildcardRepo bool) (*domain.AgentSession, error) {
 	q := `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 (SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
-backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, ` + sessionAttention + `
-FROM agent_sessions WHERE workspace_id = ? AND agent_id = ? AND status = 'active' AND created_by NOT LIKE 'guest:%'`
+backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, group_run_id, ` + sessionAttention + `
+FROM agent_sessions WHERE workspace_id = ? AND agent_id = ? AND status = 'active' AND created_by NOT LIKE 'guest:%' AND group_run_id = ''`
 	args := []any{workspaceID, agentID}
 	if taskID == "" {
 		q += " AND task_id = ''"
@@ -256,7 +277,7 @@ func scanAgentSession(sc interface{ Scan(...any) error }) (*domain.AgentSession,
 		attention string
 	)
 	err := sc.Scan(&sess.ID, &sess.WorkspaceID, &sess.TaskID, &sess.AgentID, &sess.Backend, &sess.Model, &sess.Reasoning, &sess.Mode, &sess.Title,
-		&sess.Repo, &sess.Base, &sess.WorktreeID, &sess.Status, &last, &sess.BackendSessionID, &sess.LastRunID, &sess.CreatedBy, &created, &updated, &sess.Context, &closed, &attention)
+		&sess.Repo, &sess.Base, &sess.WorktreeID, &sess.Status, &last, &sess.BackendSessionID, &sess.LastRunID, &sess.CreatedBy, &created, &updated, &sess.Context, &closed, &sess.GroupRunID, &attention)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}

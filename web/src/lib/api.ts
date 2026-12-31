@@ -316,6 +316,8 @@ export interface AgentSession {
   lastRunStatus?: string
   backendSessionId?: string
   lastRunId?: string
+  /** Set on a chat with a group's lead: the group run it is about. */
+  groupRunId?: string
   createdAt: string
   updatedAt: string
   closedAt?: string
@@ -739,6 +741,7 @@ export interface Flow {
 export interface GroupRun {
   id: string
   groupId: string
+  repo?: string
   /** The group's own flow, copied when the run started; step indexes it. */
   spec?: Flow
   slots?: Record<string, string>

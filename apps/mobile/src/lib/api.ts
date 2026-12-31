@@ -147,6 +147,14 @@ export interface GroupMember {
   role: string
 }
 
+/** One time a group worked a task. */
+export interface GroupRun {
+  id: string
+  groupId: string
+  taskId: string
+  status: 'running' | 'succeeded' | 'failed' | 'cancelled'
+}
+
 /** The role of the agent behind the global assistant (internal/assistant). */
 export const ASSISTANT_ROLE = 'assistant'
 /** The assistant's chats live in the default workspace; its tools reach every workspace. */
@@ -738,6 +746,16 @@ export class TandemeshClient {
 
   taskNotes(id: string) {
     return this.request<ListResponse<TaskNote>>(`/api/v1/tasks/${encodeURIComponent(id)}/notes`)
+  }
+
+  /** The times groups worked the task, newest first. */
+  taskGroupRuns(id: string) {
+    return this.request<ListResponse<GroupRun>>(`/api/v1/tasks/${encodeURIComponent(id)}/group-runs`)
+  }
+
+  /** Opens the chat with the group's lead about one group run, or the one already open. */
+  chatWithLead(groupRunId: string) {
+    return this.request<AgentSession>(`/api/v1/group-runs/${encodeURIComponent(groupRunId)}/discuss`, { method: 'POST' })
   }
 
   addTaskNote(id: string, body: string) {

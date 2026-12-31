@@ -562,6 +562,7 @@ const ko: Messages = {
   'task.openRun': '실행 열기',
   'task.startedBy': '{who} 님이 시작',
   'task.steps': '단계: 도구 호출 {count}회',
+  'task.chatLead': '리더와 대화',
   'task.teamNotes': '작업 메모',
   'task.teamNotesHint': '로컬 지침이에요. 다음 Agent 실행 프롬프트에 추가되며, 소스에는 다시 쓰지 않아요.',
   'task.zoneTask': '작업',

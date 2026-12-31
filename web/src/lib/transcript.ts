@@ -1,44 +1,44 @@
 import type { SessionMessage } from './api'
-import { readActivity } from './directActivity.ts'
+import type { ChatMessage } from '../components/live-session-chat'
 
 /** How a tool ended and what it printed. */
 export type ToolOutcome = { status: string; output: string }
-
-export type TranscriptEntry = {
-  id: string
-  role: 'user' | 'assistant' | 'system' | 'permission'
-  kind: string
-  text: string
-  ts?: number
-  runId?: string
-  toolCallId?: string
-  /** On a tool: how it ended, once it has. */
-  result?: ToolOutcome
-}
 
 export type PlanStep = { text: string; status: 'pending' | 'started' | 'completed' }
 
 // Streamed pieces of one reply or thought, merged into one entry.
 const STREAMED = new Set(['message.chunk', 'thought'])
 
+// A thread row keeps its id while older pages load above it, so an open edit
+// stays on its message: ids follow the stored message, not its position.
+const rowIds = new WeakMap<SessionMessage, number>()
+let lastRowId = 0
+const rowId = (m: SessionMessage) => {
+  let id = rowIds.get(m)
+  if (id === undefined) rowIds.set(m, (id = ++lastRowId))
+  return id
+}
+
+const KINDS = new Set<ChatMessage['kind']>(['text', 'thinking', 'activity', 'tool', 'command', 'permission', 'plan', 'error'])
+
 /**
- * A session's stored messages as entries to read: streamed pieces joined,
- * each run's plan brought up to date in place, and every result put on the
- * tool call it answers.
+ * A session's stored messages as the shared thread reads them: streamed
+ * pieces joined, each run's plan brought up to date in place, and every
+ * result put on the tool call it answers.
  */
-export function transcriptEntries(messages: SessionMessage[]): TranscriptEntry[] {
-  const out: TranscriptEntry[] = []
+export function sessionChat(messages: SessionMessage[]): ChatMessage[] {
+  const out: (ChatMessage & { runId: string })[] = []
   const seen = new Set<string>()
-  const calls = new Map<string, TranscriptEntry>()
-  const plans = new Map<string, TranscriptEntry>()
-  messages.forEach((m, i) => {
+  const calls = new Map<string, ChatMessage>()
+  const plans = new Map<string, ChatMessage>()
+  messages.forEach((m) => {
     if (m.id && seen.has(m.id)) return
     if (m.id) seen.add(m.id)
     const previous = out[out.length - 1]
-    const kind = m.kind === 'thought' ? 'thinking' : m.kind
-    if (STREAMED.has(m.kind) && previous && previous.runId === m.runId && previous.kind === kind && previous.role === m.role) {
+    const kind = (m.kind === 'thought' ? 'thinking' : STREAMED.has(m.kind) || m.kind.startsWith('message') ? 'text' : m.kind) as ChatMessage['kind']
+    const role = (m.kind === 'permission' ? 'permission' : ['user', 'assistant'].includes(m.role) ? m.role : 'system') as ChatMessage['role']
+    if (STREAMED.has(m.kind) && previous && previous.runId === m.runId && previous.kind === kind && previous.role === role) {
       previous.text += m.text
-      previous.ts = m.ts
       return
     }
     const callKey = m.toolCallId ? `${m.runId}/${m.toolCallId}` : ''
@@ -62,20 +62,26 @@ export function transcriptEntries(messages: SessionMessage[]): TranscriptEntry[]
         return
       }
     }
-    const entry: TranscriptEntry = {
-      id: m.id ?? `${m.runId}-${i}`,
-      role: m.role as TranscriptEntry['role'],
-      kind,
-      text: m.text,
-      ts: m.ts,
-      runId: m.runId,
-      toolCallId: m.toolCallId,
-    }
+    // The run's own state shows in the header; other notes (a stop, a worktree tidied away) stay in line.
+    if (m.kind === 'status') return
+    const entry = { id: rowId(m), key: m.id, runId: m.runId, role, kind: KINDS.has(kind) ? kind : 'text', text: m.text } as ChatMessage & { runId: string }
     if (m.kind === 'tool' && callKey) calls.set(callKey, entry)
     if (m.kind === 'plan' && m.runId) plans.set(m.runId, entry)
     out.push(entry)
   })
   return out
+}
+
+/** The agent's latest answer: what it said after its last step. */
+export function lastReply(messages: ChatMessage[]): string | undefined {
+  const parts: string[] = []
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]
+    if (m.role === 'assistant' && m.kind === 'text') parts.unshift(m.text)
+    else if (parts.length > 0 || m.role === 'user') break
+  }
+  const text = parts.join('').trim()
+  return text || undefined
 }
 
 function readOutcome(text: string): ToolOutcome {
@@ -105,38 +111,4 @@ export function planSteps(payload: Record<string, unknown> | undefined): PlanSte
       text: String(step.text),
       status: step.status === 'completed' ? 'completed' : step.status === 'in_progress' ? 'started' : 'pending',
     }))
-}
-
-/** Whether an entry is what the agent said, rather than what it did. */
-export const isReply = (entry: TranscriptEntry) =>
-  entry.role === 'assistant' && (entry.kind === 'text' || entry.kind.startsWith('message'))
-
-// From this many tool calls in a row on, they fold into one line.
-const FOLD = 3
-
-/** Entries with long runs of tool calls, and the thoughts between them, put together. */
-export function groupSteps(entries: TranscriptEntry[]): (TranscriptEntry | TranscriptEntry[])[] {
-  const out: (TranscriptEntry | TranscriptEntry[])[] = []
-  let run: TranscriptEntry[] = []
-  const flush = () => {
-    if (run.filter(isTool).length >= FOLD) out.push(run)
-    else out.push(...run)
-    run = []
-  }
-  for (const entry of entries) {
-    if (isTool(entry) || entry.kind === 'thinking') run.push(entry)
-    else {
-      flush()
-      out.push(entry)
-    }
-  }
-  flush()
-  return out
-}
-
-// A direct session reports tools and its plan alike as activity.
-function isTool(entry: TranscriptEntry): boolean {
-  if (entry.kind === 'tool') return true
-  const activity = entry.kind === 'activity' ? readActivity(entry.text) : null
-  return activity !== null && activity.kind !== 'plan'
 }

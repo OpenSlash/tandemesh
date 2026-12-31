@@ -205,7 +205,7 @@ export default function AutomationsPage() {
                 <TableRow key={row.id}>
                   <TableCell>
                     <div className="flex min-w-0 items-center gap-2">
-                      <Icon className={cn('h-3.5 w-3.5 shrink-0', row.enabled ? 'text-accent2' : 'text-muted')} />
+                      <Icon className={cn('h-3.5 w-3.5 shrink-0', row.enabled ? 'text-fg' : 'text-muted')} />
                       <span className="truncate" title={row.name}>{row.name}</span>
                       <Badge>
                         {t(TYPE_LABELS[row.type])}

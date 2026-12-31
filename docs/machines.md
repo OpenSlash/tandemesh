@@ -331,6 +331,11 @@ file to see staged and unstaged edits separately; beside a conversation, a new
 file Git does not track yet shows its contents. Refresh after editing. This is a
 read-only view of the folder, including changes made outside this session.
 
+The search button in a conversation's header narrows it to the messages that contain what you type.
+An agent session opens in the same frame. Its **Changes** shows the session's diff: click a line to
+comment on it and send the comments to the agent, and use the upload button to commit, push and open
+a draft pull request. The **…** on the branch row removes the session's worktree from its machine.
+
 In the input box, `/` lists the agent's commands and `@` finds files in the conversation's
 folder; both come from that machine. In the desktop app, when the conversation runs on this
 computer, the paperclip adds files from anywhere on it through the system file chooser. The model menu lists the models the agent offers and
