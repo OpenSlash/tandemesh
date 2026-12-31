@@ -223,6 +223,15 @@ note**, which the members read in their next step; once the run ended, **Start a
 reply** hands the task to the group again with that text as its first note. You can edit the text
 first.
 
+Before there is a task, you can work something out with the group first: **Chat** on a group's card
+or page opens a new chat with its lead, in a repository you pick or none. The lead knows its team and
+does whatever you ask, changing code included. When you are ready, **Hand to the group** under the
+chat turns the result into a task: the form starts from the lead's last reply (ask it for a handoff
+and it writes a title line, then the goal, approach, scope and how to check it). Confirming creates a
+local task, assigns it to the group and starts it; the plan waits for you as usual, and the chat
+becomes that run's chat with the lead. The group starts from the repository's base branch: changes
+left in the chat's own worktree do not come along.
+
 A group works in that order unless you give it a **Flow** of its own on its page, drawn as a
 graph above its steps. Steps run from top to bottom:
 
