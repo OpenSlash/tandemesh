@@ -312,14 +312,15 @@ export default function Layout() {
         workspaceMode={workspaceMode}
         onWorkspace={setWorkspaceId}
       />
-      <div className="flex min-h-0 flex-1 overflow-clip">
+      {/* The top bar and the sidebar are one frame; the pages sit in it as a panel. */}
+      <div className="flex min-h-0 flex-1 overflow-clip bg-side">
       <div
         onClick={() => setMobileNav(false)}
         className={cn('fixed inset-0 z-40 bg-black/50 md:hidden', mobileNav ? 'block' : 'hidden')}
       />
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-[236px] shrink-0 flex-col border-r border-line bg-side transition-transform md:static md:z-auto md:translate-x-0',
+          'fixed inset-y-0 left-0 z-50 flex w-[236px] shrink-0 flex-col border-r border-line bg-side transition-transform md:static md:z-auto md:translate-x-0 md:border-r-0',
           mobileNav ? 'translate-x-0' : '-translate-x-full',
           sidebarHidden && 'md:hidden',
         )}
@@ -372,6 +373,7 @@ export default function Layout() {
         </div>
       </aside>
 
+      <div className={cn('flex min-h-0 min-w-0 flex-1 overflow-clip bg-bg md:border-t md:border-line', !sidebarHidden && 'md:rounded-tl-lg md:border-l')}>
       <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
         <div className="sticky top-0 z-30 flex h-11 items-center gap-2 border-b border-line bg-bg px-3 md:hidden">
           <button onClick={() => setMobileNav(true)} className="text-muted hover:text-fg" aria-label={t('shell.openNav')}>
@@ -393,6 +395,7 @@ export default function Layout() {
           }}
         />
       )}
+      </div>
       <Toaster />
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
