@@ -47,7 +47,7 @@ func (s *Server) reportRunOutcome(w http.ResponseWriter, r *http.Request) {
 	if run, err := s.store.GetRun(r.Context(), id); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
-	} else if run == nil || run.TaskID == "" || s.groupMemberRun(r.Context(), run) {
+	} else if run == nil || !run.WorksOnTask() || s.groupMemberRun(r.Context(), run) {
 		writeErr(w, http.StatusConflict, "E_STATE", "only a task run outside a group has an outcome")
 		return
 	}

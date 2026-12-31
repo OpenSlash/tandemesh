@@ -95,23 +95,27 @@ func TestRunTokenReportsItsOwnOutcome(t *testing.T) {
 func TestOnlyTaskRunsReportAnOutcome(t *testing.T) {
 	srv, st, _, _ := deployFixture(t)
 	srv.cfg.SessionKey = "session-key"
+	// A chat with no task, and a chat about a task: neither does the task's work.
 	runningRun(t, st, &domain.Run{ID: "run_chat", WorkspaceID: "ws_default"})
+	runningRun(t, st, &domain.Run{ID: "run_task_chat", WorkspaceID: "ws_default", TaskID: "task_1", Role: "chat", Work: taskRunWork()})
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
-	c := &mcpClient{t: t, url: ts.URL, token: runToken(t, "run_chat"), path: assistant.RunMCPPath}
-	_, list := c.post("tools/list", map[string]any{})
-	if tools := list["result"].(map[string]any)["tools"].([]any); len(tools) != 0 {
-		t.Fatalf("tools = %v", tools)
-	}
-	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/runs/run_chat/outcome", strings.NewReader(`{"outcome":"done"}`))
-	req.Header.Set("Authorization", "Bearer "+runToken(t, "run_chat"))
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusConflict {
-		t.Fatalf("status = %d", resp.StatusCode)
+	for _, id := range []string{"run_chat", "run_task_chat"} {
+		c := &mcpClient{t: t, url: ts.URL, token: runToken(t, id), path: assistant.RunMCPPath}
+		_, list := c.post("tools/list", map[string]any{})
+		if tools := list["result"].(map[string]any)["tools"].([]any); len(tools) != 0 {
+			t.Fatalf("%s tools = %v", id, tools)
+		}
+		req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/runs/"+id+"/outcome", strings.NewReader(`{"outcome":"done"}`))
+		req.Header.Set("Authorization", "Bearer "+runToken(t, id))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusConflict {
+			t.Fatalf("%s status = %d", id, resp.StatusCode)
+		}
 	}
 }
 
