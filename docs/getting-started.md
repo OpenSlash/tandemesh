@@ -213,6 +213,16 @@ repository. An issue started without naming a
 repository uses the one it was filed in, unless the workspace has a folder. A task with no repository
 works in the workspace's folder in place and is not published.
 
+Besides discussing a plan, you can talk to the lead at any point: **Chat with the lead** on the group's card on the
+task (or under **Assignee** on the phone) opens one chat per group run, while it works or after it
+ended. The lead reads the task, each step so far with what its agent said, and the decision waiting
+on you; each later message brings what changed since its last answer. It answers and reads the code
+but changes nothing. To ask one member, reply on that member's run instead. Under the chat, the
+lead's last reply can go back into the work: while the group works, **Add the last reply as a team
+note**, which the members read in their next step; once the run ended, **Start again with the last
+reply** hands the task to the group again with that text as its first note. You can edit the text
+first.
+
 A group works in that order unless you give it a **Flow** of its own on its page, drawn as a
 graph above its steps. Steps run from top to bottom:
 
