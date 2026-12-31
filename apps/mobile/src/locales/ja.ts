@@ -287,7 +287,7 @@ const ja: Messages = {
   'live.deny': '拒否',
   'live.placeholder': 'ライブセッションにメッセージ…',
   'live.takeover': '中断して引き継ぐ',
-  'live.sessionLocked': 'この Codex セッションは別のターミナルで動いています。再開する前に、そちらで閉じてください。',
+  'live.sessionLocked': 'このセッションは別のターミナルで動いています。再開する前に、そちらで閉じてください。',
   'live.terminalControls': 'ターミナルがこのセッションを操作しています。',
   'live.terminalTyping': 'ターミナルで入力中…',
   'live.terminalReadOnly': '読み取り専用：このセッションは別のターミナルで動いています。',

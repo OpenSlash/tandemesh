@@ -287,7 +287,7 @@ const ko: Messages = {
   'live.deny': '거부',
   'live.placeholder': '라이브 세션에 메시지…',
   'live.takeover': '중단하고 가져오기',
-  'live.sessionLocked': '이 Codex 세션은 다른 터미널에서 실행 중이에요. 재개하기 전에 그곳에서 닫으세요.',
+  'live.sessionLocked': '이 세션은 다른 터미널에서 실행 중이에요. 재개하기 전에 그곳에서 닫으세요.',
   'live.terminalControls': '터미널이 이 세션을 제어하고 있어요.',
   'live.terminalTyping': '터미널에서 입력하는 중…',
   'live.terminalReadOnly': '읽기 전용: 이 세션은 다른 터미널에서 실행 중이에요.',

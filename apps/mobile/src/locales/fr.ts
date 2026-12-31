@@ -288,7 +288,7 @@ const fr: Messages = {
   'live.deny': 'Refuser',
   'live.placeholder': 'Message à la session…',
   'live.takeover': 'Interrompre et reprendre la main',
-  'live.sessionLocked': 'Cette session Codex tourne dans un autre terminal. Fermez-la là-bas avant de la reprendre.',
+  'live.sessionLocked': 'Cette session tourne dans un autre terminal. Fermez-la là-bas avant de la reprendre.',
   'live.terminalControls': 'Le terminal contrôle cette session.',
   'live.terminalTyping': 'Saisie dans le terminal…',
   'live.terminalReadOnly': 'Lecture seule : cette session tourne dans un autre terminal.',

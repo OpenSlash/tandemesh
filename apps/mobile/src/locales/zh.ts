@@ -287,7 +287,7 @@ const zh: Messages = {
   'live.deny': '拒绝',
   'live.placeholder': '发送消息…',
   'live.takeover': '中断并接管',
-  'live.sessionLocked': '该 Codex 会话正在终端中运行，请先在那里结束或关闭。',
+  'live.sessionLocked': '该会话正在终端中运行，请先在那里结束或关闭。',
   'live.terminalControls': '终端正在控制此会话。',
   'live.terminalTyping': '终端正在输入…',
   'live.terminalReadOnly': '只读：该会话正在终端中运行。',

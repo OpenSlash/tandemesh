@@ -286,7 +286,7 @@ const en = {
   'live.deny': 'Deny',
   'live.placeholder': 'Message the live session…',
   'live.takeover': 'Interrupt & take over',
-  'live.sessionLocked': 'This Codex session is running in another terminal. Close it there before resuming.',
+  'live.sessionLocked': 'This session is running in another terminal. Close it there before resuming.',
   'live.terminalControls': 'Terminal is controlling this session.',
   'live.terminalTyping': 'Terminal is typing…',
   'live.terminalReadOnly': 'Read-only: this session is running in another terminal.',

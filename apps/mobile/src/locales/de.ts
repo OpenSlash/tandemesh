@@ -288,7 +288,7 @@ const de: Messages = {
   'live.deny': 'Ablehnen',
   'live.placeholder': 'Nachricht an die Sitzung…',
   'live.takeover': 'Unterbrechen und übernehmen',
-  'live.sessionLocked': 'Diese Codex-Sitzung läuft in einem anderen Terminal. Schließe sie dort, bevor du sie fortsetzt.',
+  'live.sessionLocked': 'Diese Sitzung läuft in einem anderen Terminal. Schließe sie dort, bevor du sie fortsetzt.',
   'live.terminalControls': 'Das Terminal steuert diese Sitzung.',
   'live.terminalTyping': 'Eingabe im Terminal…',
   'live.terminalReadOnly': 'Nur lesen: Diese Sitzung läuft in einem anderen Terminal.',
