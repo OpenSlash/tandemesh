@@ -165,11 +165,12 @@ export function LeadChatActions({ session, lastReply }: { session: AgentSession;
   const act = useMutation({
     mutationFn: async (text: string) => {
       if (!run) return
-      if (working) await api.addTaskNote(taskId, text)
-      else await api.startGroupRun(taskId, { groupId: run.groupId, repo: run.repo, prompt: text })
+      if (working) await api.addTaskNote(taskId, text.trim())
+      else await api.startGroupRun(taskId, { groupId: run.groupId, repo: run.repo, prompt: text.trim() })
     },
-    onSuccess: () => {
-      setDraft(null)
+    onSuccess: (_, text) => {
+      // What was typed while it was sent is not what was sent: keep it.
+      setDraft((current) => (current === text ? null : current))
       void qc.invalidateQueries({ queryKey: ['task-group-runs', taskId] })
       if (working) setAdded(true)
       else navigate(`/tasks/${taskId}`)
@@ -199,7 +200,7 @@ export function LeadChatActions({ session, lastReply }: { session: AgentSession;
           {act.error && <p className="text-sm text-err">{errorMessage(act.error)}</p>}
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>{t('common.cancel')}</Button>
-            <Button size="sm" disabled={!draft.trim() || act.isPending} onClick={() => act.mutate(draft.trim())}>
+            <Button size="sm" disabled={!draft.trim() || act.isPending} onClick={() => act.mutate(draft)}>
               {working ? t('session.addNote') : t('session.startAgainConfirm')}
             </Button>
           </div>

@@ -295,7 +295,7 @@ function SessionDetail({ id }: { id: string }) {
             busy={busy}
             empty={t('session.noMessages')}
             older={msgData.before ? { load: () => loadOlder.mutate(), loading: loadOlder.isPending } : undefined}
-            onEdit={closed ? undefined : (key, text) => editMessage.mutate({ key, text })}
+            onEdit={closed ? undefined : (key, text) => editMessage.mutateAsync({ key, text })}
             editing={editMessage.isPending}
             onRegenerate={closed ? undefined : () => regenerate.mutate()}
             regenerating={regenerate.isPending}

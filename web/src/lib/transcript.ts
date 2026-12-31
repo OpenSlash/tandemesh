@@ -9,6 +9,16 @@ export type PlanStep = { text: string; status: 'pending' | 'started' | 'complete
 // Streamed pieces of one reply or thought, merged into one entry.
 const STREAMED = new Set(['message.chunk', 'thought'])
 
+// A thread row keeps its id while older pages load above it, so an open edit
+// stays on its message: ids follow the stored message, not its position.
+const rowIds = new WeakMap<SessionMessage, number>()
+let lastRowId = 0
+const rowId = (m: SessionMessage) => {
+  let id = rowIds.get(m)
+  if (id === undefined) rowIds.set(m, (id = ++lastRowId))
+  return id
+}
+
 const KINDS = new Set<ChatMessage['kind']>(['text', 'thinking', 'activity', 'tool', 'command', 'permission', 'plan', 'error'])
 
 /**
@@ -21,7 +31,7 @@ export function sessionChat(messages: SessionMessage[]): ChatMessage[] {
   const seen = new Set<string>()
   const calls = new Map<string, ChatMessage>()
   const plans = new Map<string, ChatMessage>()
-  messages.forEach((m, i) => {
+  messages.forEach((m) => {
     if (m.id && seen.has(m.id)) return
     if (m.id) seen.add(m.id)
     const previous = out[out.length - 1]
@@ -54,7 +64,7 @@ export function sessionChat(messages: SessionMessage[]): ChatMessage[] {
     }
     // The run's own state shows in the header; other notes (a stop, a worktree tidied away) stay in line.
     if (m.kind === 'status') return
-    const entry = { id: i + 1, key: m.id, runId: m.runId, role, kind: KINDS.has(kind) ? kind : 'text', text: m.text } as ChatMessage & { runId: string }
+    const entry = { id: rowId(m), key: m.id, runId: m.runId, role, kind: KINDS.has(kind) ? kind : 'text', text: m.text } as ChatMessage & { runId: string }
     if (m.kind === 'tool' && callKey) calls.set(callKey, entry)
     if (m.kind === 'plan' && m.runId) plans.set(m.runId, entry)
     out.push(entry)

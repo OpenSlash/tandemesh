@@ -28,8 +28,8 @@ const groupTools = (part: { type: string; toolName?: string }) => (part.type ===
  * optional: a conversation offers only what its source can do.
  */
 type ThreadActions = {
-  /** Changes a sent message, named by its stored key, and has the agent answer it again. */
-  onEdit?: (key: string, text: string) => void
+  /** Changes a sent message, named by its stored key, and has the agent answer it again. The editor stays open until it is done. */
+  onEdit?: (key: string, text: string) => Promise<unknown>
   editing?: boolean
   /** Has the agent answer the last message again. */
   onRegenerate?: () => void
@@ -128,7 +128,7 @@ function UserMessage() {
           <Textarea autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} rows={3} className="resize-none" />
           <div className="mt-1 flex justify-end gap-1">
             <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>{t('common.cancel')}</Button>
-            <Button size="sm" variant="primary" disabled={editing || !draft.trim()} onClick={() => { onEdit(key, draft.trim()); setDraft(null) }}>
+            <Button size="sm" variant="primary" disabled={editing || !draft.trim()} onClick={() => void onEdit(key, draft.trim()).then(() => setDraft(null), () => undefined)}>
               {t('common.save')}
             </Button>
           </div>

@@ -130,7 +130,7 @@ export function SessionChanges({ session, onHide }: { session: AgentSession; onH
         detail={file && (
           <>
             <DetailHeader path={file.path} onClose={() => choose('')} />
-            <FileDiff sessionId={id} file={file} comments={comments.filter((comment) => comment.file === file.path)} />
+            <FileDiff key={file.path} sessionId={id} file={file} comments={comments.filter((comment) => comment.file === file.path)} />
           </>
         )}
       />
@@ -281,6 +281,8 @@ function ShipDialog({ session, open, onOpenChange }: { session: AgentSession; op
   const [job, setJob] = useState<GitJob | null>(null)
   const [prUrl, setPrUrl] = useState(() => window.localStorage.getItem(prKey) ?? '')
   const [prSnapshot, setPrSnapshot] = useState<PRState | null>(null)
+  // A job that failed is gone once read; what it said stays until the next try.
+  const [jobError, setJobError] = useState('')
   const { data: git } = useQuery({ queryKey: ['session-git', id], queryFn: () => api.sessionGit(id), enabled: open, retry: false })
   const { data: jobData } = useQuery({ queryKey: ['git-job', id, job?.id], queryFn: () => api.sessionGitJob(id, job!.id), enabled: Boolean(job), refetchInterval: 2000 })
   const { data: prState } = useQuery({ queryKey: ['session-pr', id, prUrl], queryFn: () => api.sessionPRStatus(id), enabled: open && Boolean(prUrl), retry: false })
@@ -313,6 +315,7 @@ function ShipDialog({ session, open, onOpenChange }: { session: AgentSession; op
   // A job runs on the machine that holds the worktree; its result lands here.
   useEffect(() => {
     if (!job || !jobData || jobData.status === 'pending') return
+    setJobError(jobData.status === 'succeeded' ? '' : jobData.error || jobData.status)
     if (jobData.status === 'succeeded') {
       try {
         const result = JSON.parse(jobData.resultJson || '{}') as { url?: string; state?: string; draft?: boolean; title?: string }
@@ -346,7 +349,7 @@ function ShipDialog({ session, open, onOpenChange }: { session: AgentSession; op
               {t('session.gitJobQueued', { action: job.action === 'ship' ? t('session.commitPush') : 'PR', host: jobData?.machineId ?? t('session.agentHost') })} · {jobData?.status ?? 'pending'}
             </p>
           )}
-          {jobData?.error && <p className="text-xs text-err">{jobData.error}</p>}
+          {jobError && <p className="text-xs text-err">{jobError}</p>}
           {prUrl && (
             <div className="flex min-w-0 items-center gap-2 text-xs">
               <a href={prUrl} target="_blank" rel="noreferrer" className="min-w-0 truncate underline">{prUrl}</a>
