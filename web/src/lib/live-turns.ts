@@ -46,7 +46,7 @@ type Part = Exclude<ThreadMessageLike['content'], string>[number]
 export function toThreadMessage(turn: Turn): ThreadMessageLike {
   const first = turn.entries[0]
   if (first.role === 'user') {
-    return { id: turn.id, role: 'user', content: [{ type: 'text', text: first.text }], metadata: { custom: { command: first.kind === 'command' } } }
+    return { id: turn.id, role: 'user', content: [{ type: 'text', text: first.text }], metadata: { custom: { command: first.kind === 'command', key: first.key } } }
   }
   // A request sent twice is one question; the later entry carries it.
   const asked = turn.approval ? turn.entries.findLastIndex((entry) => entry.requestId === turn.approval) : -1
@@ -67,7 +67,7 @@ function toPart(entry: ChatMessage, asked: boolean): Part {
   }
   if (entry.kind === 'thinking') return { type: 'reasoning', text: entry.text }
   if (entry.kind === 'tool' || (entry.kind === 'activity' && !/"kind":"plan"/.test(entry.text))) {
-    return { type: 'tool-call', toolCallId: id, toolName: entry.kind, argsText: entry.text, result: '' }
+    return { type: 'tool-call', toolCallId: id, toolName: entry.kind, argsText: entry.text, result: entry.result ?? '' }
   }
   if (entry.role === 'system' || ['activity', 'plan', 'error'].includes(entry.kind)) return { type: `data-${entry.kind}`, data: entry }
   return { type: 'text', text: entry.text }

@@ -124,7 +124,7 @@ export function PlanDiscussionBanner({ taskId, lastReply }: { taskId: string; la
   if (!waiting) return null
   const back = (draft?: string) => navigate(`/tasks/${taskId}#decision`, { state: draft ? { decisionDraft: draft } : undefined })
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-warn/40 bg-warn/5 px-2 py-1.5 text-sm">
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-warn/40 bg-warn/5 px-3 py-1.5 text-sm">
       <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-warn" />
       <span className="text-warn">{t('session.planWaiting')}</span>
       <span className="ml-auto flex items-center gap-3">
@@ -178,7 +178,7 @@ export function LeadChatActions({ session, lastReply }: { session: AgentSession;
   // While a plan waits, PlanDiscussionBanner takes the reply to the decision.
   if (!run || (working && run.gateId)) return null
   return (
-    <div className="mt-2 border-y border-line bg-panel/40 px-2 py-1.5 text-sm">
+    <div className="shrink-0 border-b border-line bg-panel/40 px-3 py-1.5 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Users className="h-3.5 w-3.5 shrink-0 text-muted" />
         <span className="text-muted">{working ? t('session.leadWorking') : t('session.leadEnded', { status: t(`groupRun.status.${run.status}`) })}</span>

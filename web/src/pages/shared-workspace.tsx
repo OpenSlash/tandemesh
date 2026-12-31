@@ -8,7 +8,7 @@ import { Markdown } from '../components/markdown'
 import { SourceIcon } from '../components/source'
 import { StatusBadge, TaskStatusBadge } from '../components/status'
 import { DiffFiles, parseDiff } from '../components/task-diff-panel'
-import { TranscriptBlocks } from '../components/transcript'
+import { LiveThread } from '../components/live-thread'
 import { Button } from '../components/ui/button'
 import { Drawer } from '../components/ui/drawer'
 import { Select } from '../components/ui/select'
@@ -16,7 +16,7 @@ import { Textarea } from '../components/ui/textarea'
 import { Badge } from '../components/ui/badge'
 import { sharedApi, type SharedRun } from '../lib/desktop'
 import { useI18n } from '../lib/i18n'
-import { transcriptEntries } from '../lib/transcript'
+import { sessionChat } from '../lib/transcript'
 import { usePagedList } from '../lib/use-paged'
 
 const REFRESH = 15_000
@@ -309,16 +309,11 @@ export function SharedChatPage() {
   const chat = data?.conversation
   const entries = useMemo(
     () =>
-      transcriptEntries((data?.messages ?? []).map((message) => ({
+      sessionChat((data?.messages ?? []).map((message) => ({
         ...message, runId: message.turnId ?? '', text: message.kind === 'error' ? t('shared.chatFailed') : message.text, ts: message.tsMs,
       }))),
     [data?.messages, t],
   )
-  const end = useRef<HTMLDivElement>(null)
-  const latest = entries[entries.length - 1]
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' })
-  }, [entries.length, latest?.text])
   const send = () => {
     if (text.trim() && !chat?.state && !say.isPending) say.mutate()
   }
@@ -334,15 +329,14 @@ export function SharedChatPage() {
         {error && <Problem error={error} />}
         {!data && !error && <p className="mt-4 text-sm text-muted">{t('common.loading')}</p>}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto py-4">
-        {data && <TranscriptBlocks messages={entries} agentName={chat?.agentName} busy={chat?.state === 'working'} />}
-        {chat?.state && (
-          <p role="status" className="mx-auto mt-3 flex w-full max-w-3xl items-center gap-2 text-sm text-muted">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t(chat.state === 'starting' ? 'shared.chatStarting' : chat.state === 'waiting' ? 'shared.chatWaiting' : 'live.working')}
-          </p>
-        )}
-        <div ref={end} />
+      <div className="flex min-h-0 flex-1 flex-col py-2">
+        {data && <LiveThread messages={entries} busy={chat?.state === 'working'} empty={t('live.noMessages')} />}
       </div>
+      {chat?.state && (
+        <p role="status" className="mx-auto mb-2 flex w-full max-w-3xl items-center gap-2 text-sm text-muted">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t(chat.state === 'starting' ? 'shared.chatStarting' : chat.state === 'waiting' ? 'shared.chatWaiting' : 'live.working')}
+        </p>
+      )}
       {chat?.closed && <p className="mx-auto w-full max-w-3xl text-sm text-muted">{t('shared.chatEnded')}</p>}
       {chat && !chat.closed && (
         <form
@@ -388,14 +382,18 @@ function SharedTranscript({ id, run }: { id: string; run: SharedRun }) {
   const { data, error } = useQuery({ queryKey: ['shared-transcript', id, run.id], queryFn: () => sharedApi.transcript(id, run.id), refetchInterval: live(run) })
   const entries = useMemo(
     () =>
-      transcriptEntries((data?.items ?? []).map((block) => ({
+      sessionChat((data?.items ?? []).map((block) => ({
         id: String(block.seq), runId: run.id, role: 'assistant', kind: block.kind, text: block.text, toolCallId: block.toolCallId, ts: block.tsMs,
-      }))).filter((entry) => entry.kind !== 'status'),
+      }))),
     [data, run.id],
   )
   if (error) return <Problem error={error} />
   if (!data) return <p className="text-sm text-muted">{t('common.loading')}</p>
-  return <TranscriptBlocks messages={entries} empty={t('shared.noTranscript')} agentName={run.agentName} busy={!DONE.includes(run.status)} />
+  return (
+    <div className="flex h-[65vh] min-h-0 flex-col">
+      <LiveThread messages={entries} empty={t('shared.noTranscript')} busy={!DONE.includes(run.status)} />
+    </div>
+  )
 }
 
 function SharedDiff({ id, run }: { id: string; run: SharedRun }) {

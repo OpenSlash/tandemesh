@@ -17,6 +17,7 @@ import { Checkbox } from '../components/ui/checkbox'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Experimental } from '../components/experimental'
+import { SideDock, SideToggle } from '../components/side-dock'
 import { ChangesPanel } from '../components/changes-panel'
 import { FilesPanel, refreshFolder } from '../components/files-panel'
 import { PreviewPanel, type OnPick } from '../components/preview-panel'
@@ -122,8 +123,6 @@ export default function ConversationsPage() {
   const [createKind, setCreateKind] = useState<'conversation' | 'terminal'>('conversation')
   // What shows beside a conversation: its folder's changes, files or shell, or a dev server. A terminal has the files and the dev server.
   const [chosenSide, setSide] = useState<'' | 'changes' | 'files' | 'preview' | 'terminal'>('')
-  // Dragged widths of the side panels, kept per kind on this device.
-  const sideRef = useRef<HTMLDivElement>(null)
   // Where an element picked in the preview goes: the message being written, or the shell.
   const addText = useRef<((text: string) => void) | null>(null)
   const pasteText = useRef<((text: string) => boolean) | null>(null)
@@ -132,22 +131,6 @@ export default function ConversationsPage() {
     return !!addText.current
   }
   const pickToTerminal: OnPick = (wish, port, element) => pasteText.current?.(pickedLine(wish, port, element)) ?? false
-  const sectionRef = useRef<HTMLElement>(null)
-  const [sideWidth, setSideWidth] = useState<Record<string, number>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('direct.sideWidth') ?? '{}') as Record<string, number>
-    } catch {
-      return {}
-    }
-  })
-  const resizeSide = (width: number) => {
-    if (!side) return
-    // The conversation keeps room for its header and composer.
-    const room = (sectionRef.current?.getBoundingClientRect().width ?? width) - 320
-    const next = { ...sideWidth, [side]: Math.round(Math.max(280, Math.min(width, room))) }
-    setSideWidth(next)
-    localStorage.setItem('direct.sideWidth', JSON.stringify(next))
-  }
   const [machineId, setMachineId] = useState('')
   const [requestedMode, setRequestedMode] = useState<DirectMode>()
   const [runtimeId, setRuntimeId] = useState('')
@@ -883,7 +866,7 @@ export default function ConversationsPage() {
         />
       )}
       {tabbed && problem && <div className="pt-2">{problem}</div>}
-      <section ref={sectionRef} className="@container/section flex min-h-0 min-w-0 flex-1">
+      <section className="@container/section flex min-h-0 min-w-0 flex-1">
         {/* One flat list, so a terminal moves between the halves, or behind another
             view, without being built again: that replays all its output. */}
         <div className={cn(
@@ -965,10 +948,7 @@ export default function ConversationsPage() {
                     ['preview', Globe, 'preview.title', 'preview.hide'],
                     ['terminal', SquareTerminal, 'live.sideTerminal', 'terminal.hide'],
                   ] as const).map(([kind, Icon, label, hide]) => (
-                    <Button key={kind} size="icon" variant="ghost" aria-pressed={side === kind} aria-label={t(label)} title={t(side === kind ? hide : label)}
-                      className={side === kind ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side === kind ? '' : kind)}>
-                      <Icon className="h-3.5 w-3.5" />
-                    </Button>
+                    <SideToggle key={kind} icon={Icon} label={t(label)} hideLabel={t(hide)} active={side === kind} onClick={() => setSide(side === kind ? '' : kind)} />
                   ))}
                   {selectedHostOnline && selectedConversation.status !== 'closed' && (
                     <Button size="icon" variant="ghost" aria-label={t('live.stop')} title={t('live.stop')} onClick={() => void stopConversation(selectedConversation)}>
@@ -986,12 +966,7 @@ export default function ConversationsPage() {
           </div>
         )}
         {side && (
-          <div ref={sideRef} style={sideWidth[side] ? { width: sideWidth[side] } : undefined}
-            // A remembered width gives way in a smaller window instead of running off it.
-            className={cn('flex min-w-[280px] grow @[40rem]/section:grow-0', !sideWidth[side] && (sideTerminal ? 'w-1/2' : 'w-[55%]'))}>
-            <ResizeHandle edge="left" className="hidden @[40rem]/section:block" label={t('live.resizeSide')}
-              measure={() => sideRef.current?.getBoundingClientRect().width ?? 0} onResize={resizeSide} />
-            <div className="min-w-0 flex-1">
+          <SideDock kind={side} half={sideTerminal}>
               {side === 'files' ? (
                 <FilesPanel key={selected} source={selectedTerminalId ? 'terminal-sessions' : 'conversations'} id={selectedTerminalId || selected}
                   cwd={shownFolder ?? ''} onHide={() => setSide('')} />
@@ -1013,8 +988,7 @@ export default function ConversationsPage() {
               ) : (
                 <ChangesPanel key={selectedConversation.id} conversationId={selectedConversation.id} onHide={() => setSide('')} />
               )}
-            </div>
-          </div>
+          </SideDock>
         )}
       </section>
       </div>

@@ -1,10 +1,10 @@
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, Lock } from 'lucide-react'
-import { TranscriptBlocks } from '../components/transcript'
+import { LiveThread } from '../components/live-thread'
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { transcriptEntries } from '../lib/transcript'
+import { sessionChat } from '../lib/transcript'
 
 export default function SharedSessionPage() {
   const { t } = useI18n()
@@ -14,10 +14,10 @@ export default function SharedSessionPage() {
     queryFn: () => api.sharedSession(token),
     retry: false,
   })
-  const messages = transcriptEntries(data?.messages ?? []).filter((entry) => entry.kind !== 'status')
+  const messages = sessionChat(data?.messages ?? [])
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[860px] flex-col gap-4 px-4 py-6">
+    <div className="mx-auto flex h-screen max-w-[860px] flex-col gap-4 px-4 py-6">
       <header className="border-b border-line pb-3">
         <div className="flex items-center gap-2 text-xs text-muted">
           <Lock className="h-3 w-3" /> {t('shared.readOnly')}
@@ -37,7 +37,7 @@ export default function SharedSessionPage() {
         </div>
       )}
 
-      {data && <TranscriptBlocks messages={messages} />}
+      {data && <LiveThread messages={messages} busy={false} empty={t('live.noMessages')} />}
     </div>
   )
 }

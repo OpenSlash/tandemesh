@@ -7,6 +7,7 @@ import { FileText, Paperclip, PlugZap, SquareSlash, WifiOff, X } from 'lucide-re
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
+import { ChatHeader } from './chat-header'
 import { LiveThread } from './live-thread'
 import { Composer } from './composer'
 import { Picker } from './ui/select'
@@ -17,6 +18,10 @@ export type ChatMessage = {
   kind: 'text' | 'thinking' | 'activity' | 'tool' | 'command' | 'permission' | 'plan' | 'error' | 'turn-start' | 'turn-end'
   text: string
   requestId?: string
+  /** The stored message, where the plane keeps one: what editing names. */
+  key?: string
+  /** On a tool: how it ended and what it printed, once it has. */
+  result?: { status: string; output: string }
 }
 
 type WireMessage = {
@@ -549,24 +554,20 @@ export function LiveSessionChat({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
-        <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-ok' : 'bg-muted/40'}`} />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-base font-medium">{name || hostId || runtime}</div>
-          <div className="truncate text-xs text-muted">
-            {runtime || 'agent'} · {clients} {t('live.clients')}
-          </div>
-        </div>
-        {working && (
-          <span className="animate-pulse text-xs text-warn">{t('live.working')}</span>
-        )}
-        {hostId && !connected && (
-          <span className="flex items-center gap-1 text-xs text-warn">
-            <WifiOff className="h-3 w-3" /> {t('live.offline')}
-          </span>
-        )}
-        {headerActions}
-      </div>
+      <ChatHeader
+        live={connected}
+        title={name || hostId || runtime}
+        subtitle={<>{runtime || 'agent'} · {clients} {t('live.clients')}</>}
+        status={<>
+          {working && <span className="animate-pulse text-xs text-warn">{t('live.working')}</span>}
+          {hostId && !connected && (
+            <span className="flex items-center gap-1 text-xs text-warn">
+              <WifiOff className="h-3 w-3" /> {t('live.offline')}
+            </span>
+          )}
+        </>}
+        actions={headerActions}
+      />
 
       {error && <p className="border-b border-line px-3 py-1.5 text-sm text-err">{error}</p>}
 
