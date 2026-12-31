@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2, Copy, FileCode2, FilePenLine, FileText, ExternalLink, FolderSearch, GitBranch, Globe, HelpCircle, Loader2, Paperclip, Pencil, RefreshCw, RotateCcw, Rows2, Search, Share2, ShieldCheck, Slash, Sparkles, Square, Terminal, Upload, Wrench, X } from 'lucide-react'
-import { PlanDiscussionBanner } from '../components/task-execution-panel'
+import { LeadChatActions, PlanDiscussionBanner } from '../components/task-execution-panel'
 import { ConversationScroll } from '../components/conversation-scroll'
 import { TranscriptBlocks } from '../components/transcript'
 import { transcriptEntries, type TranscriptEntry } from '../lib/transcript'
@@ -1453,6 +1453,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       </div>
 
       {sess?.taskId && <PlanDiscussionBanner taskId={sess.taskId} lastReply={lastReply} />}
+      {sess?.groupRunId && <LeadChatActions session={sess} lastReply={lastReply} />}
       <NavTabs className="mt-2">
         {(['chat', 'terminal', 'diff', 'preview'] as const).map((value) => (
           <NavTab key={value} active={view === value} onSelect={() => setView(value)} className="px-2 text-sm">
