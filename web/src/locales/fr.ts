@@ -1019,7 +1019,7 @@ const fr: Messages = {
   'session.backWithReplyHint': 'Ouvre la décision avec la dernière réponse dans le champ, pour approuver ou renvoyer avec',
   'session.backToDecide': 'Retour à la décision',
   'groupRun.chatLead': 'Discuter avec le responsable',
-  'groupRun.chatLeadHint': 'Interrogez le responsable sur le plan, le travail et les résultats ; il lit le code et ne modifie rien',
+  'groupRun.chatLeadHint': 'Interrogez le responsable sur le plan, le travail et les résultats ; il lit le code et ne modifie rien',
   'session.leadWorking': 'Le groupe travaille encore.',
   'session.leadEnded': 'Exécution du groupe : {status}.',
   'session.addAsNote': 'Ajouter la dernière réponse en note d’équipe',

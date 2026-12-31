@@ -1014,7 +1014,7 @@ const ja: Messages = {
   'session.backWithReplyHint': '最後の返信を入力欄に入れて判断画面を開きます。承認のメモや差し戻しに使えます',
   'session.backToDecide': '判断に戻る',
   'groupRun.chatLead': 'リーダーと話す',
-  'groupRun.chatLeadHint': '計画、作業、結果についてリーダーに質問します。コードは読みますが、何も変更しません',
+  'groupRun.chatLeadHint': 'プラン、作業、結果についてリーダーに質問します。コードは読みますが、何も変更しません',
   'session.leadWorking': 'グループはまだ作業中です。',
   'session.leadEnded': 'グループの実行：{status}',
   'session.addAsNote': '最後の返信をチームメモに追加',

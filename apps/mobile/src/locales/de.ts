@@ -566,7 +566,7 @@ const de: Messages = {
   'task.startedBy': 'gestartet von {who}',
   'task.steps': 'Schritte: {count} Tool-Aufrufe',
   'task.steps#one': 'Schritte: {count} Tool-Aufruf',
-  'task.chatLead': 'Mit der Leitung sprechen',
+  'task.chatLead': 'Mit dem Lead sprechen',
   'task.teamNotes': 'Aufgabennotizen',
   'task.teamNotesHint': 'Lokale Vorgaben, die beim nächsten Agent-Lauf an den Prompt angehängt werden. Sie werden nicht in die Quelle geschrieben.',
   'task.zoneTask': 'Aufgabe',
