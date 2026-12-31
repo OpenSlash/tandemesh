@@ -562,6 +562,7 @@ const zh: Messages = {
   'task.openRun': '查看运行',
   'task.startedBy': '{who} 启动',
   'task.steps': '过程：{count} 次操作',
+  'task.chatLead': '与组长对话',
   'task.teamNotes': '任务备注',
   'task.teamNotesHint': '本地指令，会在下一次 Agent 运行时追加到提示词，不会写回来源。',
   'task.zoneTask': '任务',

@@ -564,6 +564,7 @@ const en = {
   'task.startedBy': 'started by {who}',
   'task.steps': 'Steps: {count} tool calls',
   'task.steps#one': 'Steps: {count} tool call',
+  'task.chatLead': 'Chat with the lead',
   'task.teamNotes': 'Task notes',
   'task.teamNotesHint':
     "Local instructions appended to the next agent run's prompt. Not written to the source.",
