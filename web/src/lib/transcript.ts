@@ -52,7 +52,8 @@ export function sessionChat(messages: SessionMessage[]): ChatMessage[] {
         return
       }
     }
-    if (role === 'system' && kind !== 'error' && kind !== 'plan') return
+    // The run's own state shows in the header; other notes (a stop, a worktree tidied away) stay in line.
+    if (m.kind === 'status') return
     const entry = { id: i + 1, key: m.id, runId: m.runId, role, kind: KINDS.has(kind) ? kind : 'text', text: m.text } as ChatMessage & { runId: string }
     if (m.kind === 'tool' && callKey) calls.set(callKey, entry)
     if (m.kind === 'plan' && m.runId) plans.set(m.runId, entry)

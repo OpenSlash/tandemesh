@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { GitBranch, MessageSquarePlus, RefreshCw, Send, Upload } from 'lucide-react'
+import { Ellipsis, GitBranch, MessageSquarePlus, RefreshCw, Send, Upload } from 'lucide-react'
 import { api, type AgentSession, type PRState, type SessionComment } from '../lib/api'
 import { errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
@@ -10,6 +10,7 @@ import { DetailHeader, SidePanel } from './side-panel'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { Input } from './ui/input'
 import { Textarea } from './ui/textarea'
 
@@ -82,12 +83,7 @@ export function SessionChanges({ session, onHide }: { session: AgentSession; onH
     <p role="alert" className="px-3 py-1 text-err">{errorMessage(diff.error)}</p>
   ) : (
     <>
-      {git.data && (
-        <div className="flex items-center gap-1.5 px-3 py-1 text-muted">
-          <GitBranch className="h-3.5 w-3.5 shrink-0" />
-          <span className="min-w-0 truncate">{git.data.branch}{git.data.lastCommit ? ` · ${git.data.lastCommit.slice(0, 8)}` : ''}</span>
-        </div>
-      )}
+      <WorktreeRow sessionId={id} branch={git.data?.branch} commit={git.data?.lastCommit} />
       {diff.data?.truncated && <p className="px-3 py-1 text-warn">{t('session.diffTruncated')}</p>}
       {files.length === 0 && <p className="px-3 py-1 text-muted">{t('session.noChangesYet')}</p>}
       {files.map(({ path, status }) => {
@@ -226,6 +222,53 @@ function LineComment({ comment, onChange }: { comment: SessionComment; onChange:
   )
 }
 
+/**
+ * The worktree the session works in: its branch and where it is, and
+ * removing it from the machine once the work is done.
+ */
+function WorktreeRow({ sessionId, branch, commit }: { sessionId: string; branch?: string; commit?: string }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  // A session's worktree may be named by the session or only by its run; the plane finds either.
+  const { data } = useQuery({ queryKey: ['session-worktree', sessionId], queryFn: () => api.sessionWorktree(sessionId), retry: false })
+  const done = () => {
+    for (const key of ['session-worktree', 'session', 'session-messages']) void qc.invalidateQueries({ queryKey: [key, sessionId] })
+  }
+  const cleanup = useMutation({ mutationFn: () => api.cleanupSessionWorktree(sessionId), onSuccess: done })
+  const archive = useMutation({ mutationFn: () => api.archiveSessionWorktree(sessionId), onSuccess: done })
+  const tree = data?.worktree
+  if (!tree && !branch) return null
+  const archived = tree?.status === 'archived'
+  const failure = cleanup.error ?? archive.error
+  return (
+    <>
+      <div className="flex items-center gap-1.5 px-3 py-1 text-muted" title={tree?.path}>
+        <GitBranch className="h-3.5 w-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">
+          {branch || tree?.branch}{commit ? ` · ${commit.slice(0, 8)}` : ''}
+          {tree && tree.status !== 'active' ? ` · ${tree.status}` : ''}
+          {data?.cleanup ? ` · cleanup ${data.cleanup.status}` : ''}
+        </span>
+        {tree && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-xs" variant="ghost" title={t('session.worktreeStatus')} aria-label={t('session.worktreeStatus')}>
+                <Ellipsis className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <p className="truncate px-2 py-1 font-mono text-xs text-muted" title={tree.path}>{tree.path || t('session.pathPending')}</p>
+              <DropdownMenuItem disabled={archived || cleanup.isPending} onSelect={() => cleanup.mutate()}>{t('session.cleanupOnly')}</DropdownMenuItem>
+              <DropdownMenuItem disabled={archived || archive.isPending} onSelect={() => archive.mutate()}>{t('session.archiveCleanup')}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+      {failure && <p role="alert" className="px-3 py-1 text-err">{errorMessage(failure)}</p>}
+    </>
+  )
+}
+
 type GitJob = { id: string; action: 'ship' | 'pr' | 'pr_status' }
 
 /** Commit and push the worktree, open a pull request, and tidy the worktree away. */
@@ -241,7 +284,6 @@ function ShipDialog({ session, open, onOpenChange }: { session: AgentSession; op
   const { data: git } = useQuery({ queryKey: ['session-git', id], queryFn: () => api.sessionGit(id), enabled: open, retry: false })
   const { data: jobData } = useQuery({ queryKey: ['git-job', id, job?.id], queryFn: () => api.sessionGitJob(id, job!.id), enabled: Boolean(job), refetchInterval: 2000 })
   const { data: prState } = useQuery({ queryKey: ['session-pr', id, prUrl], queryFn: () => api.sessionPRStatus(id), enabled: open && Boolean(prUrl), retry: false })
-  const { data: worktree } = useQuery({ queryKey: ['session-worktree', id], queryFn: () => api.sessionWorktree(id), enabled: open && Boolean(session.worktreeId), retry: false })
   const pr = prSnapshot ?? prState
   const changed = () => {
     void qc.invalidateQueries({ queryKey: ['session-git', id] })
@@ -268,12 +310,6 @@ function ShipDialog({ session, open, onOpenChange }: { session: AgentSession; op
     mutationFn: () => api.refreshSessionPR(id),
     onSuccess: (result) => ('jobId' in result ? setJob({ id: result.jobId, action: 'pr_status' }) : setPrSnapshot(result)),
   })
-  const worktreeDone = () => {
-    void qc.invalidateQueries({ queryKey: ['session-worktree', id] })
-    void qc.invalidateQueries({ queryKey: ['session', id] })
-  }
-  const cleanup = useMutation({ mutationFn: () => api.cleanupSessionWorktree(id), onSuccess: worktreeDone })
-  const archive = useMutation({ mutationFn: () => api.archiveSessionWorktree(id), onSuccess: worktreeDone })
   // A job runs on the machine that holds the worktree; its result lands here.
   useEffect(() => {
     if (!job || !jobData || jobData.status === 'pending') return
@@ -292,8 +328,7 @@ function ShipDialog({ session, open, onOpenChange }: { session: AgentSession; op
     }
     setJob(null)
   }, [job, jobData]) // eslint-disable-line react-hooks/exhaustive-deps
-  const failure = ship.error ?? createPR.error ?? refreshPR.error ?? cleanup.error ?? archive.error
-  const tree = worktree?.worktree
+  const failure = ship.error ?? createPR.error ?? refreshPR.error
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('session.shipTitle')} description={git ? `${git.branch} · ${git.changes.length} changed files` : t('session.worktreeStatus')}>
@@ -340,14 +375,6 @@ function ShipDialog({ session, open, onOpenChange }: { session: AgentSession; op
                 ))}
               </div>
             </details>
-          )}
-          {tree && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-xs text-muted">
-              <span className="min-w-0 flex-1 truncate font-mono" title={tree.path}>{tree.path || t('session.pathPending')}</span>
-              <span className="uppercase">{tree.status}{worktree?.cleanup ? ` · cleanup ${worktree.cleanup.status}` : ''}</span>
-              <Button size="xs" variant="ghost" disabled={cleanup.isPending || tree.status === 'archived'} onClick={() => cleanup.mutate()}>{t('session.cleanupOnly')}</Button>
-              <Button size="xs" variant="ghost" disabled={archive.isPending || tree.status === 'archived'} onClick={() => archive.mutate()}>{t('session.archiveCleanup')}</Button>
-            </div>
           )}
         </div>
       </DialogContent>
