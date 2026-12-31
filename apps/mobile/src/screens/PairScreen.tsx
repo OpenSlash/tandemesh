@@ -58,7 +58,12 @@ export function PairStartScreen() {
                 <View className="items-center justify-center rounded-xl border border-line2 w-6 h-6">
                   <Text className="text-fg-soft text-sm font-bold">{index + 1}</Text>
                 </View>
-                <Text className="flex-1 pt-[1px] text-fg-soft text-base leading-[22px]">{text}</Text>
+                <View className="flex-1 pt-[1px]">
+                  <Text className="text-fg-soft text-base leading-[22px]">{text}</Text>
+                  {/* An address to type on the computer, not a link: the page also offers the
+                      Android app, and stores refuse apps that lead to downloads outside them. */}
+                  {index === 0 ? <Text selectable className="mt-1 text-muted text-sm leading-[19px]">{t('pair.install')}</Text> : null}
+                </View>
               </View>
             ))}
           </View>
