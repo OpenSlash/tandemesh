@@ -15,7 +15,7 @@ export PLANE_URL="$plane_url"
 rm -f /tmp/agentd.json # its machine was just deleted
 # -idle 0: a run waiting for the reviewer's approval must not be handed back.
 # -concurrency: two runs always wait for approval, and the reviewer's own must start.
-/app/tandemesh-agentd -plane "$plane_url" -name "Build Mac" -labels os=macos \
+/app/tandemesh-agentd -plane "$plane_url" -name "Build server" -labels os=linux \
   -agents demo -runner mock -terminal=false -idle 0 -concurrency 6 -state /tmp/agentd.json &
 agentd=$!
 
