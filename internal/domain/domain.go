@@ -1418,6 +1418,9 @@ type AgentSession struct {
 	// GroupRunID ties a chat with a group's lead to the group run it is
 	// about. Such a chat is never reused for the lead's own task runs.
 	GroupRunID string `json:"groupRunId,omitempty"`
+	// GroupID is the group a chat was opened for from its card; the chat may
+	// hand its work to that group once.
+	GroupID string `json:"groupId,omitempty"`
 }
 
 // SessionMessage is one durable message in an agent conversation.
