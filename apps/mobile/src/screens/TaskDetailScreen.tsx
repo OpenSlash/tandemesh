@@ -141,10 +141,14 @@ export function TaskDetailScreen() {
   }, [client, id, reloadTask, t, reconnects])
 
   // Runs come and go while agents work; the activity polls its own story.
+  // A group run started elsewhere moves the lead chat to it.
   useEffect(() => {
-    const timer = setInterval(() => void reloadTask().catch(() => {}), 5000)
+    const timer = setInterval(() => {
+      void reloadTask().catch(() => {})
+      void client.taskGroupRuns(id).then((groupRuns) => setGroupRun(groupRuns.items?.[0] ?? null), () => {})
+    }, 5000)
     return () => clearInterval(timer)
-  }, [reloadTask])
+  }, [reloadTask, client, id])
 
   const changed = () => {
     setRefreshKey((key) => key + 1)
