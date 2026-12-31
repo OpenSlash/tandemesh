@@ -932,6 +932,59 @@ func TestDiscussThePlanWithTheLead(t *testing.T) {
 	}
 }
 
+// The chat with the lead opens while the group works, tells the lead the
+// run so far, and each later message says only what changed since.
+func TestChatWithTheLeadFollowsTheRun(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "606")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "Key the cache by tenant.\n```json\n"+`{"kind": "bug", "assignments": [{"agentId": "codex", "task": "fix the cache key"}]}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+	working, _ := st.GetGroupRun(ctx, gr.ID)
+	if working.Status != domain.GroupRunRunning || len(working.Assignments) != 1 {
+		t.Fatalf("group run = %+v", working)
+	}
+
+	sess := postJSON[domain.AgentSession](t, ts.URL+"/api/v1/group-runs/"+gr.ID+"/discuss", map[string]any{})
+	if sess.AgentID != "claude" || sess.GroupRunID != gr.ID {
+		t.Fatalf("session = %+v", sess)
+	}
+	stored, _ := st.GetAgentSession(ctx, sess.ID)
+	for _, want := range []string{"The group run so far", "status: running", "Key the cache by tenant.", "Do not change files"} {
+		if !strings.Contains(stored.Context, want) {
+			t.Fatalf("seed lacks %q: %q", want, stored.Context)
+		}
+	}
+	if reused, _ := st.FindReusableAgentSession(ctx, "ws_default", task.ID, "claude"); reused != nil && reused.ID == sess.ID {
+		t.Fatalf("lead chat reused for the lead's task runs: %+v", reused)
+	}
+
+	send := func(prompt string) string {
+		t.Helper()
+		run := postJSON[domain.Run](t, ts.URL+"/api/v1/sessions/"+sess.ID+"/runs", map[string]any{"prompt": prompt})
+		got, _ := st.GetRun(ctx, run.ID)
+		return got.Prompt
+	}
+	if first := send("Why tenant?"); strings.Contains(first, "Since your last answer") {
+		t.Fatalf("first message carries an update: %q", first)
+	}
+	time.Sleep(5 * time.Millisecond)
+	finishRun(t, st, working.Assignments[0].RunID, domain.RunSucceeded, "Patched the key and added a test.")
+	second := send("Is it done?")
+	if !strings.Contains(second, "Since your last answer") || !strings.Contains(second, "Patched the key and added a test.") ||
+		!strings.HasSuffix(second, "Is it done?") {
+		t.Fatalf("second message = %q", second)
+	}
+	if strings.Contains(second, "Key the cache by tenant.") {
+		t.Fatalf("update repeats the plan: %q", second)
+	}
+	if third := send("Thanks."); strings.Contains(third, "Since your last answer") {
+		t.Fatalf("nothing changed but the message carries an update: %q", third)
+	}
+}
+
 func TestReportOfKeepsOnlyTheReport(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"我先看代码。\n改完了。\nREPORT: 修复缓存键。\n- 补了测试\nMEMORY: 缓存键要带租户", "修复缓存键。\n- 补了测试"},

@@ -747,7 +747,8 @@ CREATE TABLE IF NOT EXISTS agent_sessions (
     created_at_ms       INTEGER NOT NULL,
     updated_at_ms       INTEGER NOT NULL,
     seed_context        TEXT NOT NULL DEFAULT '',
-    closed_at_ms        INTEGER
+    closed_at_ms        INTEGER,
+    group_run_id        TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS agent_sessions_task_idx ON agent_sessions(task_id, updated_at_ms);
