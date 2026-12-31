@@ -17,6 +17,7 @@ import { confirmAction } from '../components/ui/ask'
 import { Textarea } from '../components/ui/textarea'
 import { useAgentName } from '../lib/agent-label'
 import { AgentName, AgentSelect } from '../components/agent-name'
+import { GroupChatButton } from '../components/group-chat-button'
 
 const ROLES = ['lead', 'implementer', 'reviewer'] as const
 export default function GroupsPage() {
@@ -149,6 +150,9 @@ function GroupCard({ group, workspace, agentName, onOpen }: { group: Group; /** 
         ))}
         {data && members.length === 0 && <span className="text-muted">{t('groups.noMembers')}</span>}
       </div>
+      <div className="mt-2 flex justify-end">
+        <GroupChatButton group={group} disabled={!data || members.length === 0} />
+      </div>
     </div>
   )
 }
@@ -247,10 +251,13 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
         <section className="rounded-lg border border-line bg-panel/30 p-4">
           <div className="flex items-center gap-2">
             <Input className="h-8 max-w-[320px] text-base font-medium" value={name} onChange={(e) => setName(e.target.value)} />
+            <div className="ml-auto">
+              <GroupChatButton group={group} disabled={members.length === 0} />
+            </div>
             <Button
               size="sm"
               variant="ghost"
-              className="ml-auto text-err"
+              className="text-err"
               disabled={remove.isPending}
               onClick={async () => {
                 if (await confirmAction({ action: t('common.delete'), message: t('groups.deleteConfirm', { name: group.name }), danger: true })) remove.mutate()

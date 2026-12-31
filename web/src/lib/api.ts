@@ -318,6 +318,8 @@ export interface AgentSession {
   lastRunId?: string
   /** Set on a chat with a group's lead: the group run it is about. */
   groupRunId?: string
+  /** Set on a chat opened from a group's card: the group it may hand its work to. */
+  groupId?: string
   createdAt: string
   updatedAt: string
   closedAt?: string
@@ -1936,6 +1938,10 @@ export const api = {
     request<GroupRun>(`/api/v1/tasks/${taskId}/group-runs`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   cancelGroupRun: (id: string) => request<GroupRun>(`/api/v1/group-runs/${id}/cancel`, { method: 'POST' }),
   discussGroupPlan: (id: string) => request<AgentSession>(`/api/v1/group-runs/${id}/discuss`, { method: 'POST' }),
+  openGroupChat: (groupId: string, repo?: string) =>
+    request<AgentSession>(`/api/v1/groups/${groupId}/chat`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ repo }) }),
+  handOffSession: (id: string, body: { title: string; body?: string; repo?: string }) =>
+    request<{ task: Task; groupRun: GroupRun }>(`/api/v1/sessions/${id}/handoff`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
 
   connectProvider: (body: {
     provider: string

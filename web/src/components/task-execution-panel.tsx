@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessagesSquare, ShieldAlert, Users } from 'lucide-react'
 import { api, type AgentSession, type DecisionGate } from '../lib/api'
@@ -8,6 +8,7 @@ import { useI18n } from '../lib/i18n'
 import { Markdown } from './markdown'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 import { Textarea } from './ui/textarea'
 
 /**
@@ -183,6 +184,9 @@ export function LeadChatActions({ session, lastReply }: { session: AgentSession;
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Users className="h-3.5 w-3.5 shrink-0 text-muted" />
         <span className="text-muted">{working ? t('session.leadWorking') : t('session.leadEnded', { status: t(`groupRun.status.${run.status}`) })}</span>
+        <Link to={`/tasks/${taskId}`} className="text-muted underline-offset-2 hover:text-fg hover:underline">
+          {t('session.openTask')}
+        </Link>
         {added && working && <span className="text-muted">· {t('session.noteAdded')}</span>}
         {lastReply && draft === null && (
           <button
@@ -202,6 +206,67 @@ export function LeadChatActions({ session, lastReply }: { session: AgentSession;
             <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>{t('common.cancel')}</Button>
             <Button size="sm" disabled={!draft.trim() || act.isPending} onClick={() => act.mutate(draft)}>
               {working ? t('session.addNote') : t('session.startAgainConfirm')}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A reply split into a task: its first line names it, the rest says what to do. */
+export function handoffOf(reply: string | undefined): { title: string; body: string } {
+  const lines = (reply ?? '').trim().split('\n')
+  const first = lines.findIndex((line) => line.trim() !== '')
+  if (first < 0) return { title: '', body: '' }
+  const title = lines[first].trim().replace(/^#+\s*/, '').replace(/^\*\*(.*)\*\*$/, '$1').replace(/^title:\s*/i, '').trim()
+  return { title, body: lines.slice(first + 1).join('\n').trim() }
+}
+
+/**
+ * Under a chat opened from a group's card: hands what was worked out to the
+ * group as a new task. Once handed, the chat follows that run as its lead chat.
+ */
+export function HandOffBar({ session, lastReply }: { session: AgentSession; lastReply?: string }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const groupId = session.groupId ?? ''
+  const [form, setForm] = useState<{ title: string; body: string; repo: string } | null>(null)
+  const { data } = useQuery({ queryKey: ['group', groupId], queryFn: () => api.group(groupId), enabled: !!groupId })
+  const hand = useMutation({
+    mutationFn: (f: { title: string; body: string; repo: string }) =>
+      api.handOffSession(session.id, { title: f.title.trim(), body: f.body.trim(), repo: f.repo.trim() || undefined }),
+    onSuccess: () => {
+      setForm(null)
+      void qc.invalidateQueries({ queryKey: ['session', session.id] })
+    },
+  })
+  return (
+    <div className="shrink-0 border-b border-line bg-panel/40 px-3 py-1.5 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Users className="h-3.5 w-3.5 shrink-0 text-muted" />
+        <span className="text-muted">{t('session.groupChat', { name: data?.group.name ?? '' })}</span>
+        {form === null && (
+          <button
+            className="ml-auto text-accent2 hover:underline"
+            title={t('session.handOffHint')}
+            onClick={() => setForm({ ...handoffOf(lastReply), repo: session.repo ?? '' })}
+          >
+            {t('session.handOff')}
+          </button>
+        )}
+      </div>
+      {form !== null && (
+        <div className="mt-2 space-y-2">
+          <Input value={form.title} placeholder={t('session.handOffTitle')} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          <Textarea value={form.body} placeholder={t('session.handOffBody')} onChange={(e) => setForm({ ...form, body: e.target.value })} rows={6} />
+          <Input value={form.repo} placeholder={t('task.repoPlaceholder')} onChange={(e) => setForm({ ...form, repo: e.target.value })} />
+          <p className="text-xs text-dim">{t('session.handOffHint')}</p>
+          {hand.error && <p className="text-sm text-err">{errorMessage(hand.error)}</p>}
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setForm(null)}>{t('common.cancel')}</Button>
+            <Button size="sm" disabled={!form.title.trim() || hand.isPending} onClick={() => hand.mutate(form)}>
+              {t('session.handOffConfirm')}
             </Button>
           </div>
         </div>
