@@ -122,7 +122,7 @@ function Entry({ node, ...props }: Omit<TreeProps, 'path'> & { node: FileNode })
         className={cn('flex w-full items-center gap-1.5 py-[3px] pr-3 text-left hover:bg-panel2', chosen && 'bg-panel2 text-fg')}
       >
         {node.dir ? <Chevron className="h-3 w-3 shrink-0 text-muted" /> : <span className="w-3 shrink-0" />}
-        <Icon className={cn('h-3.5 w-3.5 shrink-0', node.dir ? 'text-accent2' : 'text-muted')} />
+        <Icon className={cn('h-3.5 w-3.5 shrink-0', node.dir ? 'text-fg' : 'text-muted')} />
         <span className="min-w-0 flex-1 truncate">{node.name}</span>
         {mark && <ChangeStatus status={mark} />}
         {!node.dir && <span className="shrink-0 text-xs text-muted">{formatSize(node.size)}</span>}
