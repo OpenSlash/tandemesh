@@ -202,6 +202,14 @@ func TestLeadChatIsNotWorkOnTheTask(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// What the lead asks or waits on in the chat waits in the chat, not on the task.
+	if _, err := st.CreateAgentQuestion(ctx, &domain.AgentQuestion{SessionID: chat.ID, RunID: "asking", Question: "which?", Status: "pending"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateApproval(ctx, &domain.Approval{ID: "apr_chat", RunID: "asking", Tool: "bash", Risk: "low",
+		Status: domain.ApprovalPending, RequestedAt: start, ExpiresAt: start.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
 	tasks, err := st.ListTasks(ctx, TaskFilter{})
 	if err != nil || len(tasks) != 1 || tasks[0].Execution == nil {
 		t.Fatalf("tasks %v, %v", tasks, err)

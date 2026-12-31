@@ -18,14 +18,14 @@ import (
 // group's lead is talk about the work, not work, so its runs are left out.
 const taskExecution = `COALESCE(
 	(SELECT 'needs_you|approval|' || r.id || '|' || a.requested_at_ms FROM approvals a JOIN runs r ON r.id = a.run_id
-		WHERE r.task_id = tasks.id AND a.status = 'pending' ORDER BY a.requested_at_ms LIMIT 1),
+		WHERE r.task_id = tasks.id AND a.status = 'pending' AND ` + notLeadChatR + ` ORDER BY a.requested_at_ms LIMIT 1),
 	(SELECT 'needs_you|question|' || r.id || '|' || q.created_at_ms FROM agent_questions q JOIN runs r ON r.id = q.run_id
-		WHERE r.task_id = tasks.id AND q.status = 'pending' ORDER BY q.created_at_ms LIMIT 1),
+		WHERE r.task_id = tasks.id AND q.status = 'pending' AND ` + notLeadChatR + ` ORDER BY q.created_at_ms LIMIT 1),
 	(SELECT 'needs_you|confirm||' || n.created_at_ms FROM notifications n
 		WHERE n.link = '/tasks/' || tasks.id AND n.dedupe_key != '' AND n.read_at_ms = 0 AND n.type = 'plan.confirm'
 		ORDER BY n.created_at_ms LIMIT 1),
 	(SELECT 'needs_you|interrupted|' || runs.id || '|' || runs.created_at_ms FROM runs
-		WHERE runs.task_id = tasks.id AND ` + runInterrupted + ` ORDER BY runs.created_at_ms LIMIT 1),
+		WHERE runs.task_id = tasks.id AND ` + runInterrupted + ` AND ` + notLeadChatRuns + ` ORDER BY runs.created_at_ms LIMIT 1),
 	(SELECT 'running||' || r.id || '|' || COALESCE(r.started_at_ms, r.created_at_ms) FROM runs r
 		WHERE r.task_id = tasks.id AND r.status IN ('leased','preparing','running','waiting_approval','finalizing') AND ` + notLeadChatR + `
 		ORDER BY COALESCE(r.started_at_ms, r.created_at_ms) LIMIT 1),
@@ -55,6 +55,8 @@ const taskExecution = `COALESCE(
 const (
 	notLeadChatR = `r.session_id NOT IN (SELECT id FROM agent_sessions WHERE group_run_id != '')`
 	notLeadChatL = `l.session_id NOT IN (SELECT id FROM agent_sessions WHERE group_run_id != '')`
+	// notLeadChatRuns is the same for a run not aliased at all.
+	notLeadChatRuns = `runs.session_id NOT IN (SELECT id FROM agent_sessions WHERE group_run_id != '')`
 )
 
 func parseExecution(raw string) *domain.TaskExecution {
