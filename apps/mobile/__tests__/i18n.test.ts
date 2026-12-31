@@ -24,3 +24,8 @@ test.each([
 test('fills every placeholder', () => {
   expect(translate('en', 'notice.run.succeeded', { subject: 'Fix paging' })).toBe('Done: Fix paging')
 })
+
+test.each(['en', 'zh', 'zh-Hant', 'ja', 'ko', 'fr', 'de'] as const)('%s names its own download page', (lang) => {
+  const page = `tandemesh.com/${lang === 'en' ? '' : `${lang.toLowerCase()}/`}download`
+  expect(translate(lang, 'pair.install')).toContain(page)
+})

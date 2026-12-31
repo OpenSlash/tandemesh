@@ -13,6 +13,9 @@ it; allow installing apps from your browser or file manager when Android asks. T
 
 ## Pair a phone
 
+The app works with Tandemesh on your computer, so install that first from
+[tandemesh.com/download](https://tandemesh.com/download/). The pairing screen shows the same address.
+
 On Android and HarmonyOS the app first shows what it does with your data, and starts once you agree.
 The privacy policy stays available on the pairing screen and under **Settings → Privacy policy**.
 
